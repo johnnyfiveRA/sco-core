@@ -20,6 +20,16 @@ using rows::ResolveFn;
 constexpr FnSpec kStoreVehicle{
     "44 89 4C 24 20 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 B8 FB FF FF", nullptr, 0, nullptr };
 
+// PTU 5.0: StoreVehicle (0x145B27CF0) no longer takes an inventory parameter; instead it queries the
+// vehicle's owner through this (atc, &outOwner, vehicleHandle) at +0x143D and aborts with
+// "ATC_StoreVehicle_NoOwnerInventory" when a delivery-spawned (unowned) ship answers 0. The original
+// always writes *outOwner (0 on the failure path, verified at 0x145A30E93), so a detour can substitute.
+constexpr Check kVehicleOwnerChecks[] = {
+    { 0x043, "49 BF FF FF FF FF FF FF 00 00", "layout changed at +0x043" },   // movabs r15, 0xFFFFFFFFFFFF (CEntityHandle mask)
+};
+constexpr FnSpec kVehicleOwner{ "48 89 5C 24 08 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 30 4C 8B F2",
+                                kVehicleOwnerChecks, std::size(kVehicleOwnerChecks), nullptr };
+
 constexpr Check kStoreLambdaChecks[] = {
     { 0x012, "4C 8B 02",    "layout changed at +0x012" },   // mov r8, [rdx]: the token
     { 0x01F, "49 39 40 10", "layout changed at +0x01f" },   // cmp [r8+0x10], rax: the token's vehicle
@@ -80,6 +90,7 @@ constexpr FnSpec kRmMulticastNotifyPlayer{
 
 extern const SigDef kAtcSignatures[] = {
     { "atc.store_vehicle",              nullptr, 0, 0, ResolveFn<kStoreVehicle>,            {} },
+    { "atc.vehicle_owner",              nullptr, 0, 0, ResolveFn<kVehicleOwner>,            {} },
     { "atc.store_token_lambda",         nullptr, 0, 0, ResolveFn<kStoreLambda>,             {} },
     { "atc.process_request",            nullptr, 0, 0, ResolveFn<kProcessRequest>,         {} },
     { "atc.queue_spawn_ship",           nullptr, 0, 0, ResolveFn<kQueueSpawnShip>,          {} },

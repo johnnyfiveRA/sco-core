@@ -96,16 +96,24 @@ bool LocalPlayer(uintptr_t& actor, uintptr_t& entity, uint64_t& actorId) {
     const uintptr_t info = VCall<uintptr_t>(sub, 0x2E8);
     if (!info) return false;
     uint64_t handle = 0;
-    const uint64_t id = Rd<uint64_t>(info + 8);
-    reinterpret_cast<void(__fastcall*)(uint64_t*, uint64_t)>(g_addrs.handleFromId)(&handle, id);
+    // PTU 5.0: info + 8 holds a CEntityHandle (tagged pointer), not a 64-bit EntityId.
+    // handleFromId (0x14341D810) still takes that handle, so the actor/entity reads below are unchanged.
+    const uint64_t rawHandle = Rd<uint64_t>(info + 8);
+    reinterpret_cast<void(__fastcall*)(uint64_t*, uint64_t)>(g_addrs.handleFromId)(&handle, rawHandle);
     actor = handle & kPtrMask;
     if (!actor) return false;
     const uintptr_t life = VCall<uintptr_t>(actor, 0xA08);
     if (!life || !VCall<uintptr_t>(life, 0x28)) return false;
     entity = Rd<uintptr_t>(actor + 8) & kPtrMask;
     if (!entity) return false;
-    actorId = id;
-    return true;
+    // The real 64-bit EntityId comes from CEntity::GetId (vtable +0x08, verified at 0x1404248E0) --
+    // the same read fleet.cpp uses for spawned vehicles. game.vehicles::seat (MaySeat/LinkActor) and
+    // relocation compare actorId against handleToId/EntityFromId values, which are GEIDs, not handles;
+    // returning the handle here made seat reject the player with "actor ... isn't yours" (BAD_ARG).
+    uint64_t eid = 0;
+    const uint64_t* p = VCall<const uint64_t*>(entity, 0x08, &eid);
+    actorId = p ? *p : 0;
+    return actorId != 0;
 }
 
 uintptr_t   ZoneParent(uintptr_t zone) { return VCall<uintptr_t>(zone, 0x08); }

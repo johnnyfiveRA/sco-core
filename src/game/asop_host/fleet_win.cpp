@@ -116,6 +116,7 @@ using PlatformSpawnFn   = void(__fastcall*)(uintptr_t self, uint64_t requester, 
                                           uint64_t trackedByPlayer);
 using LiftRequestFn     = void(__fastcall*)(uintptr_t self, uint64_t manager);
 using LiftHandlerFn     = void(__fastcall*)(uintptr_t component, uintptr_t event, uintptr_t a3, uintptr_t a4);
+using VehicleOwnerFn    = void(__fastcall*)(uintptr_t atc, uint64_t* outOwner, uint64_t vehicleHandle);
 
 OpenFn           g_openOrig = nullptr;
 FetchFn          g_fetchOrig = nullptr;
@@ -128,6 +129,9 @@ DeliverFn        g_deliver2Orig = nullptr;
 FindCallerFn     g_findCallerOrig = nullptr;
 RequestVehicleFn g_requestVehicleOrig = nullptr;
 StoreVehicleFn   g_storeVehicle = nullptr;
+VehicleOwnerFn   g_vehicleOwnerOrig = nullptr;
+// PTU 5.0 StoreVehicle owner-query override (Hook_VehicleOwner): set only around CallStoreVehicle.
+thread_local uint64_t t_storeOwnerOverride = 0;
 GetAtcFn         g_getAtc = nullptr;
 AtcProcessFn     g_atcProcessOrig = nullptr;
 QueueSpawnFn     g_queueSpawnOrig = nullptr;
@@ -273,12 +277,24 @@ bool PersonalInventory(uint64_t player, uint32_t location, uint64_t inventory[3]
     }
 }
 
+// PTU 5.0: StoreVehicle queries the vehicle's owner through this (atc, &outOwner, handle) and aborts
+// with "ATC_StoreVehicle_NoOwnerInventory" when the answer is 0 -- delivery spawns are unowned ("by
+// player 0"). The original always writes *outOwner (0 on failure, verified at 0x145A30E93), so while
+// a CallStoreVehicle is in flight on this thread we substitute the player as the owner.
+void __fastcall Hook_VehicleOwner(uintptr_t atc, uint64_t* outOwner, uint64_t vehicleHandle) {
+    g_vehicleOwnerOrig(atc, outOwner, vehicleHandle);
+    if (t_storeOwnerOverride && outOwner && !*outOwner) *outOwner = t_storeOwnerOverride;
+}
+
 const char* CallStoreVehicle(uintptr_t atc, uint64_t vehicle, uint64_t player, uint32_t location, const uint64_t inventory[3]) {
     __try {
         alignas(16) uint64_t inv[3] = { inventory[0], inventory[1], inventory[2] };
+        t_storeOwnerOverride = player;
         g_storeVehicle(atc, vehicle, player, location, inv, 0);
+        t_storeOwnerOverride = 0;
         return nullptr;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+        t_storeOwnerOverride = 0;
         return "fault in the ATC's StoreVehicle";
     }
 }
@@ -1455,8 +1471,15 @@ void InstallFleet() {
         InstallFeature(kList, fetchOk && EnsureHook("asop.set_vehicle_data_list", 5, reinterpret_cast<void*>(&Hook_SetDataList),
                                                     reinterpret_cast<void**>(&g_setDataListOrig)));
     if (On(kClaim)) InstallFeature(kClaim, fetchOk);
+    // PTU 5.0 store owner-query override: Deliver, Store and the retrieve re-store all go through
+    // CallStoreVehicle, so one hook serves all three (see Hook_VehicleOwner).
+    bool ownerHookOk = true;
+    if (On(kDeliver) || On(kStore) || On(kRetrieve))
+        ownerHookOk = sco::SigReady("atc.vehicle_owner")
+                   && EnsureHook("atc.vehicle_owner", 5, reinterpret_cast<void*>(&Hook_VehicleOwner),
+                                 reinterpret_cast<void**>(&g_vehicleOwnerOrig));
     if (On(kDeliver))
-        InstallFeature(kDeliver, fetchOk && EnsureHook("asop.rm_request_deliver", 5, reinterpret_cast<void*>(&Hook_Deliver), reinterpret_cast<void**>(&g_deliverOrig))
+        InstallFeature(kDeliver, fetchOk && ownerHookOk && EnsureHook("asop.rm_request_deliver", 5, reinterpret_cast<void*>(&Hook_Deliver), reinterpret_cast<void**>(&g_deliverOrig))
                                  && EnsureHook("asop.rm_request_deliver_2", 5, reinterpret_cast<void*>(&Hook_Deliver2),
                                                reinterpret_cast<void**>(&g_deliver2Orig)));
     // The lift's component is learned from its close handler: the lift, Retrieve and Store use it.
@@ -1467,7 +1490,7 @@ void InstallFleet() {
                                    reinterpret_cast<void**>(&g_liftHandlerOrig));
     if (On(kLift)) InstallFeature(kLift, liftHandlerOk);
     if (On(kStore))
-        InstallFeature(kStore, liftHandlerOk && EnsureHook("atc.store_token_lambda", 6, reinterpret_cast<void*>(&Hook_StoreToken),
+        InstallFeature(kStore, liftHandlerOk && ownerHookOk && EnsureHook("atc.store_token_lambda", 6, reinterpret_cast<void*>(&Hook_StoreToken),
                                                            reinterpret_cast<void**>(&g_storeTokenOrig)));
     if (On(kRetrieve) && !On(kLift)) Off(kRetrieve, "needs the hangar ship lift, which isn't installed");
     if (On(kRetrieve))

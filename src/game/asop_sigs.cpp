@@ -227,7 +227,7 @@ constexpr const char* kList[] = {
 };
 constexpr const char* kDeliverRows[] = {
     "asop.rm_request_deliver", "asop.rm_request_deliver_2", "asop.game", "asop.inventory_kind", "atc.store_vehicle",
-    "asop.fleet_retrieve", "atc.get_component",
+    "atc.vehicle_owner", "asop.fleet_retrieve", "atc.get_component",
 };
 constexpr const char* kClaimTimeout[] = { "insurance.update_pending_requests", "insurance.config", "asop.fetch_vehicles" };
 constexpr const char* kRetrieve[] = {
@@ -239,8 +239,8 @@ constexpr const char* kLift[] = {
     "lift.spawn_on_platform", "lift.close_request", "lift.open_request", "lift.manager_close_handler",
 };
 constexpr const char* kStore[] = {
-    "atc.store_token_lambda", "atc.store_vehicle", "asop.fleet_retrieve", "atc.get_component", "lift.close_request", "lift.open_request",
-    "lift.manager_close_handler",
+    "atc.store_token_lambda", "atc.store_vehicle", "atc.vehicle_owner", "asop.fleet_retrieve", "atc.get_component",
+    "lift.close_request", "lift.open_request", "lift.manager_close_handler",
 };
 constexpr const char* kInstance[] = {
     "hangar.services_hub_user", "hangar.services_hub", "hangar.request_instance", "hangar.iim_find_hangars",
