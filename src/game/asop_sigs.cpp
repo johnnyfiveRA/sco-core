@@ -34,6 +34,7 @@ const char* OpenExtra(const Image& img, const uint8_t* f, const SigResolveContex
 
 constexpr Check kOpenChecks[] = {
     { 0x024, "38 1D ?? ?? ?? ??",     "layout changed at +0x024" },   // cmp [IsShardPersisted], bl
+    { 0x17C, "48 89 86 38 0A 00 00",  "layout changed at +0x17c" },   // added: mov [rsi+0xA38], rax (kiosk user handle)
     { 0x263, "48 8B 9E 68 0A 00 00",  "layout changed at +0x263" },   // added: mov rbx, [rsi+0xA68] (kiosk ATC id)
     { 0x6C7, "48 8B 7D 80",           "layout changed at +0x6c7" },   // mov rdi, [rbp-0x80] (ATC handle)
     { 0xA0F, "89 BE 58 0A 00 00",     "layout changed at +0xa0f" },   // added: mov [rsi+0xA58], edi (location id)
@@ -69,7 +70,11 @@ constexpr FnSpec kGateValidation{ "80 3D ?? ?? ?? ?? 00 75 ?? 48 8D 45 80 C7 45 
 
 // ---- list (rc4, rc15) --------------------------------------------------------------------------
 
-constexpr FnSpec kFetchVehicles{ "48 89 4C 24 08 55 53 57 41 54 41 56 48 8D AC 24 00 FD FF FF", nullptr, 0, nullptr };
+constexpr Check kFetchVehiclesChecks[] = {
+    { 0x051, "4C 8D 05 ?? ?? ?? ??", "layout changed at +0x051" },   // lea r8, ["OnRequestFetchVehicles"]
+};
+constexpr FnSpec kFetchVehicles{ "48 89 4C 24 08 55 53 56 57 41 54 48 8D AC 24 50 FB FF FF 48 81 EC B0 05 00 00",
+                                 kFetchVehiclesChecks, std::size(kFetchVehiclesChecks), nullptr };
 constexpr FnSpec kSetDataList{ "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 50 48 8B F2 4C 8B F1",
                                nullptr, 0, nullptr };
 constexpr FnSpec kSetDeliveredOrClaimed{
@@ -133,11 +138,22 @@ constexpr FnSpec kRequestVehicle{ "4C 89 44 24 18 55 53 56 57 41 54 41 56 41 57 
 // ---- claim timeout (rc5) -----------------------------------------------------------------------
 
 constexpr Check kPendingChecks[] = {
-    { 0x04E, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x04e" },   // mov rcx, [cached SInsuranceComponentConfig*]
+    { 0x04E, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x04e" },   // mov rcx, [config manager]
+    { 0x05C, "E8 ?? ?? ?? ??",       "layout changed at +0x05c" },   // call GetConfig<SInsuranceComponentConfig>
     { 0x07D, "44 8B 70 70",          "layout changed at +0x07d" },   // mov r14d, [rax+0x70]
 };
 constexpr FnSpec kPending{ "48 8B C4 55 41 57 48 8D A8 68 FE FF FF 48 81 EC 88 02 00 00", kPendingChecks, std::size(kPendingChecks), nullptr };
-constexpr RipSpec kInsuranceConfig{ "insurance.update_pending_requests", 0x04E, 3, 7 };
+SigResult ResolveInsuranceConfig(const Image& img, const SigResolveContext& ctx) {
+    const uint8_t* fn = ctx.Sig("insurance.update_pending_requests");
+    if (!fn) return SigFail("source row missing");
+    const uint8_t* call = rows::TextAt(img, fn, 0x05C, 5);
+    if (!call || call[0] != 0xE8) return SigFail("GetConfig call missing at +0x05c");
+    const uint8_t* getter = rows::CheckedRip(img, call, 1, 5);
+    const uint8_t* load = rows::TextAt(img, getter, 0x004, 7);
+    if (!load || !BytesMatch(load, "48 8B 05 ?? ?? ?? ??")) return SigFail("cached config load missing in GetConfig");
+    const uint8_t* target = rows::CheckedRip(img, load, 3, 7);
+    return rows::InImage(img, target, sizeof(uintptr_t)) ? SigOk(target) : SigFail("cached config outside image");
+}
 
 // ---- probes (log only, section 14) -------------------------------------------------------------
 
@@ -183,7 +199,7 @@ extern const SigDef kAsopSignatures[] = {
     { "asop.request_vehicle",         nullptr, 0, 0, ResolveFn<kRequestVehicle>,        {} },
     // claim timeout
     { "insurance.update_pending_requests", nullptr, 0, 0, ResolveFn<kPending>,          {} },
-    { "insurance.config",             nullptr, 0, 0, ResolveRip<kInsuranceConfig>,     { "insurance.update_pending_requests" } },
+    { "insurance.config",             nullptr, 0, 0, ResolveInsuranceConfig,            { "insurance.update_pending_requests" } },
     // probes
     { "asop.provider_subscribe",      nullptr, 0, 0, ResolveFn<kSubscribe>,             {} },
     { "asop.fetch_event_id",          nullptr, 0, 0, ResolveRip<kFetchEventId>,         { "asop.provider_subscribe" } },

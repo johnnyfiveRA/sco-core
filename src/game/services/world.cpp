@@ -48,7 +48,7 @@ constexpr const char* kCapCamera = "game.world.camera";
 constexpr const char* kTeleportRows[] = {   // the reads (sco/game/teleport.h)
     "teleport.to_camera", "teleport.client_mgr", "teleport.handle_from_id", "teleport.entity_system",
 };
-constexpr size_t kActorCamera = 0x208;   // actor -> camera object, checked by teleport.to_camera +0x151
+constexpr size_t kActorCamera = 0x238;   // actor -> camera object, checked by teleport.to_camera +0x15D
 constexpr int    kMaxZones    = 3;       // the zone and two parents, as build.cpp walks them
 
 // What the cast calls, from the rows.
@@ -225,7 +225,7 @@ bool ReadZoneLink(uintptr_t zone, ZoneLink& out) {
 double CastInZone(uintptr_t zone, const double o[3], const double d[3], double len, bool& fault) {
     uintptr_t ref = 0;
     __try {
-        const uintptr_t* grid = VCall<const uintptr_t*>(zone, 0x30, &ref);
+        const uintptr_t* grid = VCall<const uintptr_t*>(zone, 0x48, &ref);
         alignas(16) uint8_t rp[0xA8] = {};
         alignas(16) uint8_t hits[0x60 * 2] = {};
         memcpy(rp + 0x18, o, 3 * sizeof(double));
@@ -238,7 +238,7 @@ double CastInZone(uintptr_t zone, const double o[3], const double d[3], double l
         *reinterpret_cast<uintptr_t*>(rp + 0x80)   = grid ? *grid : 0;
         *reinterpret_cast<const char**>(rp + 0x88) = g_game.rayTag;
         g_skip.count = 0;
-        const int n = grid && *grid ? VCall<int>(*g_game.physWorld, 0x1C0, static_cast<void*>(rp), 30) : 0;
+        const int n = grid && *grid ? VCall<int>(*g_game.physWorld, 0x1F0, static_cast<void*>(rp), 30) : 0;
         if (ref) g_game.releaseGrid(ref);
         ref = 0;
         const float dist = *reinterpret_cast<const float*>(hits + 0x10);

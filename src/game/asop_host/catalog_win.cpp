@@ -46,7 +46,7 @@ static FleetResolveResult ResolveFleetClass(void* context, const char* name, uin
             if(!state->registry || !admitted.load()) return FleetResolveResult::Unavailable;
         }
         const uintptr_t registry=state->registry;
-        const uintptr_t head=Rd<uintptr_t>(registry+0x48);
+        const uintptr_t head=Rd<uintptr_t>(registry+0x58);
         if(!head) return FleetResolveResult::Unavailable;
         const uintptr_t root=Rd<uintptr_t>(head+8);
         // An empty/sentinel tree is not established as a trustworthy absence.

@@ -93,8 +93,8 @@ uintptr_t FindOwnedPort(uintptr_t root, const char* name) {
         if (!SlotFunction(container, 0x6f8, reinterpret_cast<const void*>(findPort))) return 0;
         const uintptr_t match = findPort(container, name);
         if (match) { if (found && found != match) return 0; found = match; }
-        const uintptr_t begin = Read<uintptr_t>(container + 0x88);
-        const uintptr_t end = Read<uintptr_t>(container + 0x90);
+        const uintptr_t begin = Read<uintptr_t>(container + 0x98);
+        const uintptr_t end = Read<uintptr_t>(container + 0xA0);
         if (end < begin || (end - begin) % sizeof(uintptr_t) || end - begin > 256 * sizeof(uintptr_t)) return 0;
         for (uintptr_t at = begin; at < end; at += sizeof(uintptr_t)) {
             const uintptr_t child = ChildContainer(Read<uintptr_t>(at));

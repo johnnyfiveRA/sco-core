@@ -86,15 +86,15 @@ constexpr size_t   kBatchSpawn          = 0x10;    // checked: spawn.landing_hel
 constexpr size_t   kEntityComponent     = 0x390;   // checked: spawn.landing_helper +0x0F7
 constexpr size_t   kComponentsTypeId    = 0x10;    // checked: spawn.landing_helper +0x11D
 constexpr size_t   kPortsSeatContainer  = 0x778;   // checked: spawn.seat_callback (find_seat +0x1D6)
-constexpr uint32_t kSeatItemType        = 193;     // checked: spawn.seat_callback (find_seat +0x223)
-constexpr size_t   kSeatOccupant        = 0x158;   // checked: spawn.seat_callback (callback +0x37)
+constexpr uint32_t kSeatItemType        = 196;     // checked: spawn.seat_callback (find_seat +0x223)
+constexpr size_t   kSeatOccupant        = 0x1A8;   // checked: spawn.seat_callback (callback +0x37)
 constexpr char     kSeatInteractable[]  = "IInteractableComponent";   // checked: spawn.seat_interactable (+0x62)
-constexpr size_t   kGodModeData         = 0x208;   // checked: spawn.god_mode_call pattern
-constexpr size_t   kGodModeState        = 0x27F0;  // checked: spawn.god_mode_call pattern
+constexpr size_t   kGodModeData         = 0x238;   // checked: spawn.god_mode_call pattern
+constexpr size_t   kGodModeState        = 0x2870;  // checked: spawn.god_mode_call pattern
 constexpr size_t   kSpawnParamsSize     = 0x800;   // unchecked: sc-offline's buffer for the params ctor
-constexpr size_t   kGameVehicleRecord   = 0x298;   // unchecked: game vfunc, a class's vehicle record
+constexpr size_t   kGameVehicleRecord   = 0x2B0;   // unchecked: game vfunc, a class's vehicle record
 constexpr size_t   kVehicleRecordSize   = 0x10;    // unchecked: size class in that record (menu sort only)
-constexpr size_t   kEntityOocZone       = 0x6E0;   // unchecked: Daymar's zone (sc-offline checks it with ZoneId)
+constexpr size_t   kEntityOocZone       = 0x6F0;   // unchecked: Daymar's zone (sc-offline checks it with ZoneId)
 constexpr size_t   kEntityName          = 0x78;    // unchecked: entity name (read only)
 constexpr size_t   kEntityParentPort    = 0x150;   // unchecked: the item port an entity is attached to
 constexpr size_t   kPortOwnerId         = 0x8;     // unchecked: that port's owner id
@@ -111,9 +111,9 @@ constexpr size_t   kPortOwnerId         = 0x8;     // unchecked: that port's own
 // ammo.set_ammo: the magazine setter sc-offline hooks (unique pattern). Checks the fields it
 // reads: key at +kAmmoKey (mov eax, [rcx+0xC4] at +0x0E, in the pattern), count at +kAmmoCount
 // (xor r15d, [rcx+0xC0] at +0x25), maximum at +kAmmoMax (mov esi, [rcx+0xB8] at +0x3C).
-constexpr size_t kAmmoMax   = 0xB8;
-constexpr size_t kAmmoCount = 0xC0;
-constexpr size_t kAmmoKey   = 0xC4;
+constexpr size_t kAmmoMax   = 0xD8;
+constexpr size_t kAmmoCount = 0xE0;
+constexpr size_t kAmmoKey   = 0xE4;
 
 // ---- gear menu and outfits (sc-offline src/loadout.cpp) -------------------------------------------
 //

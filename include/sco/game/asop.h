@@ -35,11 +35,12 @@ constexpr uint32_t kCallerLookupSlot    = 0xB8;    // pGame vtable: remote-metho
 constexpr uint32_t kInventoryConfigSlot = 0x1D8;   // pGame vtable: inventory configuration object (+0xF6)
 constexpr uint32_t kInventoryLookupSlot = 0x08;    // its GetPersonalLocationInventoryConfiguration (+0x119)
 constexpr uint32_t kInventoryResultOk   = 0x50;    // result buffer [rbp+0x110], success byte [rbp+0x160] (+0x103, +0x123)
+constexpr uint32_t kKioskUser           = 0xA38;   // kiosk: current user entity handle (asop.on_request_open +0xFC)
 constexpr uint32_t kKioskAtc            = 0xA68;   // kiosk: ATC entity id (asop.request_vehicle +0x2F, asop.on_request_open +0x263)
 constexpr uint32_t kKioskLocation       = 0xA58;   // kiosk: location id written by the server half (asop.on_request_open +0xA0F)
 constexpr uint32_t kKioskRetrieving     = 0xA98;   // kiosk: vehicle being retrieved (asop.request_vehicle +0x12F, +0x1A4, +0x5E6)
-constexpr uint32_t kInsuranceTimeout    = 0x48;    // SInsuranceComponentConfig: request timeout, int32 seconds (insurance.update_pending_requests +0x9F)
-constexpr uint32_t kDeferredUnstow      = 0x318;   // landing area component: deferred unstow vehicle id (landing.unstow_success +0x2220)
+constexpr uint32_t kInsuranceTimeout    = 0x70;    // SInsuranceComponentConfig: request timeout, int32 seconds (insurance.update_pending_requests +0x7D)
+constexpr uint32_t kDeferredUnstow      = 0x348;   // landing area component: deferred unstow vehicle id (landing.unstow_success +0x119)
 constexpr uint32_t kLiftSendEventSlot   = 0x398;   // entity system vtable: send a component event (lift.close_request +0x132)
 
 }  // namespace sco::game::asop

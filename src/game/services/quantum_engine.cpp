@@ -21,9 +21,29 @@ namespace sco::game::services {
 namespace {
 
 constexpr uint64_t kPtrMask = 0xFFFFFFFFFFFFull;
-constexpr size_t kUsableToDrive = 0x1C0, kDriveParams = 0x18, kParamDisableCharge = 0xC0;
-constexpr size_t kDriveNewFlag = 0xB60, kDriveReason = 0xC3C, kDriveState = 0xC48, kDriveInput = 0xBB0;
-constexpr size_t kDrivePowered = 0xC68, kDriveTravelBlocked = 0xC69, kDriveBoostBlocked = 0xC6A, kDriveCharge = 0xCA8;
+constexpr size_t kUsableToDrive = 0x1F0, kDriveParams = 0x18, kParamDisableCharge = 0xC0;
+constexpr size_t kDriveNewFlag = 0xBE0, kDriveReason = 0xCEC, kDriveState = 0xCF8, kDriveInput = 0xC50;
+constexpr size_t kDrivePowered = 0xD18, kDriveTravelBlocked = 0xD19, kDriveBoostBlocked = 0xD1A, kDriveCharge = 0xD58;
+
+bool ReadableRange(uintptr_t addr, size_t len) {
+    if (!len) return true;
+    if (addr < 0x10000 || addr > 0x00007FFFFFFFFFFFull || addr + len < addr || addr + len > 0x0000800000000000ull)
+        return false;
+    uintptr_t cur = addr;
+    const uintptr_t end = addr + len;
+    while (cur < end) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(reinterpret_cast<const void*>(cur), &mbi, sizeof(mbi)) != sizeof(mbi)) return false;
+        if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) return false;
+        constexpr DWORD kReadMask = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                                    PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        if ((mbi.Protect & kReadMask) == 0) return false;
+        const uintptr_t regionEnd = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+        if (regionEnd <= cur) return false;
+        cur = regionEnd;
+    }
+    return true;
+}
 
 // The four cvars the amended rule lets the backend own. Each row resolves the int storage that
 // world_sigs.cpp's ResolveCVar finds through the cvar's int registration (slot 0x40), which is
@@ -81,7 +101,7 @@ bool CVarWrite(void*, uint32_t i, int32_t value) {
 }
 
 bool DriveIdentity(void*, uintptr_t drive, uintptr_t* id) {
-    if (!drive) return false;
+    if (!drive || !ReadableRange(drive, kDriveCharge + sizeof(float))) return false;
     __try {
         if (!Rd<uint8_t>(drive + kDriveNewFlag)) return false;
         *id = Rd<uintptr_t>(drive);

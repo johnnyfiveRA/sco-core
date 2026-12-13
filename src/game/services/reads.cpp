@@ -44,14 +44,20 @@ bool ZoneAxes(uintptr_t zone, double origin[3], double axis[3][3]) {
     return true;
 }
 
-// The entity vtable's set-position, set-rotation and get-rotation functions, as in 4.10.196.
+// The entity vtable's set-position, set-rotation and get-rotation functions (5.0 PTU / 4.10.196).
 bool EntitySlotsOk(uintptr_t entity) {
     if (g_slotsOk < 0) {
         const uintptr_t vt = Rd<uintptr_t>(entity);
+        const auto* setPos = reinterpret_cast<const uint8_t*>(Rd<uintptr_t>(vt + 0x2B0));
+        const auto* setRot = reinterpret_cast<const uint8_t*>(Rd<uintptr_t>(vt + 0x2C0));
+        const auto* getRot = reinterpret_cast<const uint8_t*>(Rd<uintptr_t>(vt + 0x2C8));
         g_slotsOk =
-            BytesMatch(reinterpret_cast<const uint8_t*>(Rd<uintptr_t>(vt + 0x2B0)), "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57")
-            && BytesMatch(reinterpret_cast<const uint8_t*>(Rd<uintptr_t>(vt + 0x2C0)), "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 70")
-            && BytesMatch(reinterpret_cast<const uint8_t*>(Rd<uintptr_t>(vt + 0x2C8)), "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 48 8B F9 41 0F B6 F0");
+            (BytesMatch(setPos, "48 83 EC 38 44 88 4C 24 20 41 83 C8 02 41 B9 02 00 00 00 E8")
+             || BytesMatch(setPos, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57"))
+            && (BytesMatch(setRot, "48 83 EC 38 44 88 4C 24 20 41 83 C8 04 41 B9 02 00 00 00 E8")
+             || BytesMatch(setRot, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 70"))
+            && (BytesMatch(getRot, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 48 8B D9 41 0F B6 F8")
+             || BytesMatch(getRot, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 48 8B F9 41 0F B6 F0"));
     }
     return g_slotsOk > 0;
 }
@@ -85,9 +91,9 @@ bool LocalPlayer(uintptr_t& actor, uintptr_t& entity, uint64_t& actorId) {
     if (!g_ready) return false;
     const uintptr_t mgr = *g_addrs.clientMgr;
     if (!mgr) return false;
-    const uintptr_t sub = Rd<uintptr_t>(mgr + 0xE0);
+    const uintptr_t sub = Rd<uintptr_t>(mgr + 0xF0);
     if (!sub) return false;
-    const uintptr_t info = VCall<uintptr_t>(sub, 0x2E0);
+    const uintptr_t info = VCall<uintptr_t>(sub, 0x2E8);
     if (!info) return false;
     uint64_t handle = 0;
     const uint64_t id = Rd<uint64_t>(info + 8);
@@ -103,11 +109,11 @@ bool LocalPlayer(uintptr_t& actor, uintptr_t& entity, uint64_t& actorId) {
 }
 
 uintptr_t   ZoneParent(uintptr_t zone) { return VCall<uintptr_t>(zone, 0x08); }
-const char* ZoneName(uintptr_t zone) { return VCall<const char*>(zone, 0x218); }
+const char* ZoneName(uintptr_t zone) { return VCall<const char*>(zone, 0x238); }
 
 uint64_t ZoneId(uintptr_t zone) {
     uint8_t tmp[16] = {};
-    const uint64_t* id = VCall<const uint64_t*>(zone, 0x58, tmp);
+    const uint64_t* id = VCall<const uint64_t*>(zone, 0x60, tmp);
     return id ? *id : 0;
 }
 
@@ -119,10 +125,10 @@ uintptr_t EntityFromId(uint64_t entityId) {
 
 uintptr_t ZoneFromId(uint64_t zoneId) {
     const uintptr_t ent = EntityFromId(zoneId);
-    return ent ? VCall<uintptr_t>(ent, 0x6E0) : 0;
+    return ent ? VCall<uintptr_t>(ent, 0x6F0) : 0;
 }
 
-uintptr_t EntityZone(uintptr_t entity) { return VCall<uintptr_t>(entity, 0x6B8); }
+uintptr_t EntityZone(uintptr_t entity) { return VCall<uintptr_t>(entity, 0x6C8); }
 
 void EntityLocalPos(uintptr_t entity, double out[3]) {
     double buf[4] = {};
@@ -148,7 +154,7 @@ bool SetEntityLocalPose(uintptr_t entity, const double pos[3], const double rot[
 
 void LocalToWorld(uintptr_t zone, const double local[3], double world[3]) {
     double buf[4] = {};
-    const double* r = VCall<const double*>(zone, 0x198, buf, local);
+    const double* r = VCall<const double*>(zone, 0x1B0, buf, local);
     world[0] = r[0]; world[1] = r[1]; world[2] = r[2];
 }
 

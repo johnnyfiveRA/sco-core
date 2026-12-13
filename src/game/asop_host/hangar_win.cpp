@@ -22,16 +22,16 @@ static uintptr_t   g_serviceVtable[64];
 
 static const struct { const char* service; int slot; } kObjectSlots[] = {
     { "hub", 3 },
-    { "hub", 10 },
-    { "hub", 14 },
-    { "hub", 23 },
-    { "hub", 26 },
+    { "hub", 4 },
+    { "hub", 9 },
+    { "hub", 16 },
+    { "hub", 20 },
     { "hub", 29 },
-    { "hub", 31 },
-    { "hub", 37 },
+    { "hub", 33 },
+    { "hub", 38 },
 };
 
-static bool UncheckedOnlySlot(int s, int n) { return s == 0 && n == 14; }
+static bool UncheckedOnlySlot(int s, int n) { return s == 0 && n == 20; }
 
 static bool ReadsThroughResult(const void* caller) {
     const uint8_t* p = static_cast<const uint8_t*>(caller);
@@ -46,25 +46,25 @@ static bool ReadsThroughResult(const void* caller) {
 
 enum class ValueKind { Future, Handle, EmptyList };
 static const struct { const char* service; int slot; ValueKind kind; } kValueSlots[] = {
-    { "hub.29", 1, ValueKind::Future },
-    { "hub.29", 2, ValueKind::Future },
-    { "hub.29", 3, ValueKind::Future },
-    { "hub.29", 4, ValueKind::Future },
-    { "hub.29", 5, ValueKind::Future },
-    { "hub.29", 9, ValueKind::Future },
-    { "hub.29", 11, ValueKind::Handle },
-    { "hub.10", 2, ValueKind::EmptyList },
+    { "hub.9", 1, ValueKind::Future },
+    { "hub.9", 2, ValueKind::Future },
+    { "hub.9", 3, ValueKind::Future },
+    { "hub.9", 4, ValueKind::Future },
+    { "hub.9", 5, ValueKind::Future },
+    { "hub.9", 9, ValueKind::Future },
+    { "hub.9", 11, ValueKind::Handle },
+    { "hub.16", 2, ValueKind::EmptyList },
 };
 
 struct DeadControl {
     uint8_t bytes[256] = {};
-    DeadControl() { bytes[4] = bytes[5] = bytes[6] = bytes[7] = 0xFF; bytes[41] = 1; }
+    DeadControl() { bytes[0x28] = bytes[0x29] = bytes[0x2A] = bytes[0x2B] = 0xFF; bytes[0x51] = 1; }
 };
 alignas(16) static DeadControl g_deadControl;
 alignas(16) static uint8_t g_deadState[1024];
 struct HeldControl {
     uint8_t bytes[256] = {};
-    HeldControl() { bytes[4] = bytes[5] = bytes[6] = bytes[7] = 0xFF; bytes[40] = 1; }
+    HeldControl() { bytes[0x28] = bytes[0x29] = bytes[0x2A] = bytes[0x2B] = 0xFF; bytes[0x50] = 1; }
 };
 alignas(16) static HeldControl g_heldControl;
 
@@ -123,6 +123,7 @@ static uintptr_t FakeCall(int s, int n, const void* caller, uintptr_t out = 0) {
     if (!child) {
         bool object = false;
         for (const auto& o : kObjectSlots) object |= o.slot == n && !strcmp(o.service, g_fakeNames[s]);
+        if (!object && s == 0 && ReadsThroughResult(caller)) object = true;
         if (object) {
             AcquireSRWLockExclusive(&g_fakeLock);
             child = g_fakeChild[s][n];
@@ -399,7 +400,7 @@ static void WatchKeptHangars() {
     __try {
         uintptr_t actor = 0, entity = 0;
         if (!GetLocalPlayer(actor, entity)) return;
-        for (uintptr_t zone = VCall<uintptr_t>(entity, 0x6B8); zone && n < 16; zone = ZoneParent(zone)) {
+        for (uintptr_t zone = VCall<uintptr_t>(entity, 0x6C8); zone && n < 16; zone = ZoneParent(zone)) {
             zonePtrs[n] = zone;
             zones[n++] = ZoneId(zone);
         }
@@ -671,7 +672,7 @@ void InstallHangars() {
     }
     if (g_hangar[kDiagnostics].on)
         HangarInstalled(kDiagnostics,
-            EnsureHangarHook("atc.notify_player", 6, reinterpret_cast<void*>(&NotifyPlayerHook), reinterpret_cast<void**>(&g_notifyPlayerOrig))
+            EnsureHangarHook("atc.notify_player", 5, reinterpret_cast<void*>(&NotifyPlayerHook), reinterpret_cast<void**>(&g_notifyPlayerOrig))
             && EnsureHangarHook("atc.rm_multicast_notify_player", 5, reinterpret_cast<void*>(&NotifyClientHook), reinterpret_cast<void**>(&g_notifyClientOrig))
             && EnsureHangarHook("hangar.permissions_continuation", 5, reinterpret_cast<void*>(&PermissionsContinuationHook),
                                 reinterpret_cast<void**>(&g_permissionsContinuationOrig)));

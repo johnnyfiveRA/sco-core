@@ -14,8 +14,8 @@ constexpr size_t kEntityComponentByType = 0x390;
 constexpr size_t kEntityId              = 0x08;
 
 // The item-port container component (what the game's own port walk is a method of).
-constexpr size_t kContainerPortsBegin = 0x88;    // CItemPort** first
-constexpr size_t kContainerPortsEnd   = 0x90;    // CItemPort** one past the last
+constexpr size_t kContainerPortsBegin = 0x98;    // CItemPort** first
+constexpr size_t kContainerPortsEnd   = 0xA0;    // CItemPort** one past the last
 constexpr size_t kContainerGetPorts   = 0x898;   // vtable entry: inventory.get_item_ports
 
 // One item port: vtable entries the adapter calls, each checked against its row.

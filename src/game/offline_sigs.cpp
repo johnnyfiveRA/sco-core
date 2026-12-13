@@ -56,7 +56,7 @@ constexpr char kUser[]       = "%USER%";
 
 // Every gate in address order (up to max written); sameFlag is false when their cmp targets differ.
 // -1 when "sessionGuid" isn't in .rdata.
-int HandshakeSites(const Image& img, uint8_t** out, int max, bool& sameFlag) {
+[[maybe_unused]] int HandshakeSites(const Image& img, uint8_t** out, int max, bool& sameFlag) {
     const Section& text = img.text;
     const uint8_t* guid = BoundedCString(img, img.rdata, "sessionGuid");
     if (!guid) return -1;
@@ -80,45 +80,14 @@ int HandshakeSites(const Image& img, uint8_t** out, int max, bool& sameFlag) {
         if (n < max) out[n] = p;
         ++n;
     }
-    if (n != 0 || !rows::InImage(img, img.pdata.base, img.pdata.size)) return n;
-    // 5.0+: sessionGuid serialization was outlined; find the is_online_flag gate in the caller
-    // of the sessionGuid helper, then collect the 4 network/session gates reading that same flag.
-    const uint8_t* helper = nullptr;
-    for (const uint8_t* lea = BoundedRipLea(img, text, 0x48, 0x8D, 0x15, guid); lea; lea = nullptr)
-        helper = FunctionStart(img, const_cast<uint8_t*>(lea));
-    if (!helper) return 0;
-    uint8_t* caller = nullptr;
-    for (uint8_t* p = text.base; p <= end; ++p) {
-        p = static_cast<uint8_t*>(memchr(p, 0xE8, static_cast<size_t>(end - p) + 1));
-        if (!p) break;
-        if (CheckedRip(img, p, 1, 5) == helper) { caller = FunctionStart(img, p); break; }
-    }
-    if (!caller) return 0;
-    for (ptrdiff_t off = 0; off < 0x600; ++off) {
-        const uint8_t* q = TextAt(img, caller, off, 17);
-        if (!q) break;
-        if (q[0] == 0x44 && q[1] == 0x38 && (q[2] & 0xC7) == 0x05 && q[11] == 0x0F && q[12] == 0x85) {
-            flag = CheckedRip(img, q, 3, 7);
-            break;
-        }
-    }
-    if (!flag) return 0;
-    for (uint8_t* p = text.base; p <= end; ++p) {
-        p = static_cast<uint8_t*>(memchr(p, 0x44, static_cast<size_t>(end - p) + 1));
-        if (!p) break;
-        if (p[1] != 0x38 || (p[2] & 0xC7) != 0x05 || CheckedRip(img, p, 3, 7) != flag) continue;
-        if (p[7] != 0x0F || p[8] != 0x85 || !BytesMatch(p + 13, "48 8B 07 83 78 14 01")) continue;
-        if (n < max) out[n] = p;
-        ++n;
-    }
-    return n;
+    if (n != 0) return n;
+    return 0;
 }
 
 template <int K>
 SigResult ResolveHandshake(const Image& img, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return SigFail("invalid .rdata");
     if (!rows::InText(img, img.text.base, img.text.size)) return SigFail("invalid .text");
-    // Every K row would repeat this scan: it reads only the image, so the pass does it once.
     static_assert(kHandshakeSites <= sizeof(SiteMemo::at) / sizeof(SiteMemo::at[0]), "SiteMemo::at holds the sites");
     SiteMemo local;
     SiteMemo& m = PassMemo(img, MemoKey::Handshake, local);
@@ -135,7 +104,29 @@ SigResult ResolveHandshake(const Image& img, const SigResolveContext&) {
     return SigOk(m.at[K - 1]);
 }
 
-constexpr RipSpec kIsOnlineFlag{ "offline.handshake_gate.1", 0, 3, 7 };
+SigResult ResolveIsOnlineFlag(const Image& img, const SigResolveContext& ctx) {
+    const uint8_t* persisted = ctx.Sig("asop.shard_persisted");
+    if (!persisted || persisted <= img.base) return Missing();
+    const uint8_t* online = persisted - 1;
+    return rows::InImage(img, online, 1) ? SigOk(online) : Missing();
+}
+
+SigResult ResolveChangeServerShardPersisted(const Image& img, const SigResolveContext& ctx) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "Change Server End");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea || lea < img.text.base + 0x80) return Missing();
+    const Section win{ const_cast<uint8_t*>(lea - 0x80), 0x80 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win, "B0 01 EB 02 32 C0 48 8B 0D ?? ?? ?? ?? 88 05", &hit, 1) != 1)
+        return Missing();
+    const uint8_t* persisted = ctx.Sig("asop.shard_persisted");
+    if (persisted && CheckedRip(img, hit + 13, 2, 6) != persisted)
+        return SigFail("ChangeServer store doesn't target asop.shard_persisted");
+    return SigOk(hit);
+}
 
 // ---- megamap keeps record-name case ----------------------------------------------------------
 
@@ -470,14 +461,14 @@ const char* EntitlementsExtra(const Image& img, const uint8_t* f, const SigResol
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return "invalid .rdata";
     const uint8_t* msg = BoundedCString(img, img.rdata, "QueryEntitlements failed with error: $$");
     if (!msg) return "the QueryEntitlements error line isn't in .rdata";
-    const uint8_t* lea = TextAt(img, f, 0x6C, 7);
-    return lea && CheckedRip(img, lea, 3, 7) == msg ? nullptr : "lea r9 at +0x6c doesn't load the QueryEntitlements error line";
+    const uint8_t* lea = TextAt(img, f, 0x55, 7);
+    return lea && CheckedRip(img, lea, 3, 7) == msg ? nullptr : "lea r9 at +0x55 doesn't load the QueryEntitlements error line";
 }
 constexpr Check kEntitlementsChecks[] = {
-    { 0x6C, "4C 8D 0D", "layout changed at +0x06c" },   // lea r9, ["QueryEntitlements failed with error: $$"]
+    { 0x55, "4C 8D 0D", "layout changed at +0x055" },   // lea r9, ["QueryEntitlements failed with error: $$"]
 };
 constexpr FnSpec kEntitlementsResult{
-    "40 55 56 41 55 48 8D AC 24 20 FD FF FF 48 81 EC E0 03 00 00 4C 8B EA 48 8B F1 E8",
+    "40 55 53 41 54 48 8D AC 24 F0 FE FF FF 48 81 EC 10 02 00 00 4C 8B E1 48 8B DA 48 83 C1 08 E8",
     kEntitlementsChecks, std::size(kEntitlementsChecks), EntitlementsExtra };
 
 SigResult ResolveTakeoffCommand(const Image& img, const SigResolveContext&) {
@@ -727,6 +718,270 @@ SigResult ResolveSpawnLocFallback(const Image& img, const SigResolveContext&) {
     return SigOk(hit);
 }
 
+SigResult ResolveSolarSystemFallback(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata,
+        "Shouldnt ever be hit, suggests something has gone badly wrong, but we were unable to find any solar system for the player to spawn in.");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x0D, str);
+    if (!lea || lea < img.text.base + 5 || lea + 12 > img.text.base + img.text.size)
+        return Missing();
+    // Expect: test rdi, rdi; jne +0x0c; lea rcx, [rip+...]; call CryFatalError
+    if (lea[-5] != 0x48 || lea[-4] != 0x85 || lea[-3] != 0xFF || lea[-2] != 0x75 || lea[-1] != 0x0C || lea[7] != 0xE8)
+        return Missing();
+    return SigOk(lea);
+}
+
+SigResult ResolveReplicationModel(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CReplicationModel::ViewBindSolarSystemRoot");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea || lea + 0x18 > img.text.base + img.text.size)
+        return Missing();
+    // Expect `mov rcx, [rip + g_pReplicationModel]` (48 8B 0D rel32) at +0x11 after the string LEA.
+    const uint8_t* mov = lea + 0x11;
+    if (mov[0] != 0x48 || mov[1] != 0x8B || mov[2] != 0x0D)
+        return Missing();
+    const int32_t rel = *reinterpret_cast<const int32_t*>(mov + 3);
+    const uint8_t* target = mov + 7 + rel;
+    return rows::InImage(img, target, sizeof(void*)) ? SigOk(target) : Missing();
+}
+
+SigResult ResolveReplicationModelVtable(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CReplicationModel::ViewBindSolarSystemRoot");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn) return Missing();
+    const uintptr_t fnAddr = reinterpret_cast<uintptr_t>(fn);
+    const uint8_t* hit = nullptr;
+    for (size_t off = 0x78; off + sizeof(uintptr_t) <= img.rdata.size; off += sizeof(uintptr_t)) {
+        uintptr_t val = 0;
+        memcpy(&val, img.rdata.base + off, sizeof(val));
+        if (val == fnAddr) {
+            if (hit) return Missing(); // ambiguous
+            hit = img.rdata.base + off - 0x78;
+        }
+    }
+    return hit ? SigOk(hit) : Missing();
+}
+
+template <const char* LogTag>
+SigResult ResolveMissionPlayerShard(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, LogTag);
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea || lea < img.text.base + 0xA0)
+        return Missing();
+    // Expect `cmp byte ptr [rip+...], r15b; je rel32` (44 38 3D <rel32> 0F 84 <rel32>) ending ~0x91 before the log LEA.
+    const size_t winSize = 0xD0;
+    const Section win{ const_cast<uint8_t*>(lea - winSize), winSize };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win, "44 38 3D ?? ?? ?? ?? 0F 84", &hit, 1) != 1)
+        return Missing();
+    return SigOk(hit + 7);
+}
+
+SigResult ResolveCreatePlayerStreamingBubble(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CCET_CreatePlayerStreamingBubble::Step");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea || lea + 0x50 > img.text.base + img.text.size)
+        return Missing();
+    const Section win{ const_cast<uint8_t*>(lea), 0x50 };
+    uint8_t* hit = nullptr;
+    // Expect `test al, al; jne rel32` (84 C0 0F 85 <rel32>) right after ExternalGetReplicatedEntity + IsValid.
+    if (FindPattern(win, "84 C0 0F 85", &hit, 1) != 1)
+        return Missing();
+    return SigOk(hit + 2);
+}
+
+SigResult ResolveSetNodeNullGuard(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "m_pNode == nullptr;219;");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x0D, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || fn + 5 > img.text.base + img.text.size) return Missing();
+    return (fn[0] == 0x48 && fn[1] == 0x89 && fn[2] == 0x5C && fn[3] == 0x24 && fn[4] == 0x10)
+        ? SigOk(fn) : Missing();
+}
+
+template <const char* K>
+SigResult ResolveWaitClientTimeout(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, K);
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || fn + 0x40 > img.text.base + img.text.size) return Missing();
+    const Section win{ const_cast<uint8_t*>(fn), 0x40 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win, "0F 84", &hit, 1) != 1) return Missing();
+    return SigOk(hit);
+}
+
+SigResult ResolveWaitGameRulesSpawningModule(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "%s timed out after %.2f seconds connecting client actor with id=%llu waiting for game rules system");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    return fn ? SigOk(fn) : Missing();
+}
+
+SigResult ResolveInitActionMapClientPlayer(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "[PlayerProfiles] CGameContext::StartGame: No player profile manager!");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x0D, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || fn + 0x30 > img.text.base + img.text.size) return Missing();
+    const Section win{ const_cast<uint8_t*>(fn), 0x30 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win, "74 15 C6 02 01", &hit, 1) != 1) return Missing();
+    return SigOk(hit);
+}
+
+SigResult ResolveLoadingScreenFlag(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CLoadingScreenComponent::Enter");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x15, str);
+    if (!lea || lea + 0x70 > img.text.base + img.text.size) return Missing();
+    const Section win{ const_cast<uint8_t*>(lea), 0x70 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win, "48 8B 0D ?? ?? ?? ?? B2 01 E8", &hit, 1) != 1) return Missing();
+    int32_t rel = 0;
+    memcpy(&rel, hit + 3, 4);
+    const uint8_t* target = hit + 7 + rel;
+    return rows::InImage(img, target, sizeof(void*)) ? SigOk(target) : Missing();
+}
+
+SigResult ResolveEstablishContextGeid(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const char* kAnchor = "void __cdecl CGameClientNub_Deprecated::ClientChannelClosed(const class CGameClientChannel_Deprecated *)";
+    const uint8_t* str = BoundedCString(img, img.rdata, kAnchor);
+    if (!str) return Missing();
+    const size_t len = strlen(kAnchor) + 1;
+    uintptr_t off = (reinterpret_cast<uintptr_t>(str + len) + 7) & ~uintptr_t(7);
+    const uint8_t* rdataEnd = img.rdata.base + img.rdata.size;
+    if (off + 24 > reinterpret_cast<uintptr_t>(rdataEnd)) return Missing();
+    const uint64_t* vt = reinterpret_cast<const uint64_t*>(off);
+    const uint64_t fnVa = vt[2];
+    const uint8_t* fn = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(fnVa));
+    if (!InText(img, fn, 16) && img.base && fnVa > 0x140000000ULL)
+        fn = img.base + static_cast<uintptr_t>(fnVa - 0x140000000ULL);
+    if (!fn || !InText(img, fn, 16)) return Missing();
+    return (fn[0] == 0x48 && fn[1] == 0x89 && fn[2] == 0x5C && fn[3] == 0x24 && fn[4] == 0x08 &&
+            fn[5] == 0x48 && fn[6] == 0x89 && fn[7] == 0x7C && fn[8] == 0x24 && fn[9] == 0x10)
+        ? SigOk(fn) : Missing();
+}
+
+SigResult ResolveWorldBuilderUpdatePlanet(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CWorldBuilder::UpdatePlanet");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea || lea + 0x300 > img.text.base + img.text.size) return Missing();
+    const Section win{ const_cast<uint8_t*>(lea), 0x300 };
+    uint8_t* hits[4]{};
+    const size_t n = FindPattern(win, "49 8B CF E8", hits, 4);
+    if (n < 1) return Missing();
+    int32_t rel = 0;
+    memcpy(&rel, hits[0] + 4, 4);
+    const uint8_t* target = hits[0] + 8 + rel;
+    if (!InText(img, target, 4)) return Missing();
+    return (target[0] == 0x40 && target[1] == 0x55 && target[2] == 0x41 && target[3] == 0x56)
+        ? SigOk(target) : Missing();
+}
+
+SigResult ResolveResourceAddRefNullGuard(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "pEntry->m_refCount > 0;92;Trying to AddRef a released resource");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x0D, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || fn + 6 > img.text.base + img.text.size) return Missing();
+    return (fn[0] == 0x40 && fn[1] == 0x53 && fn[2] == 0x48 && fn[3] == 0x83 && fn[4] == 0xEC && fn[5] == 0x40)
+        ? SigOk(fn) : Missing();
+}
+
+SigResult ResolveSetLocalPlayerId(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "gEnv->IsClient();935;");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x0D, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || fn + 0x50 > img.text.base + img.text.size) return Missing();
+    const Section win{ const_cast<uint8_t*>(fn), 0x50 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win, "48 8B 57 10 48 8B 01 FF 50 58", &hit, 1) != 1) return Missing();
+    return SigOk(hit);
+}
+
+SigResult ResolveGetClientActorHandle(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "Nothing to link view to");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x0D, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || fn + 0x50 > img.text.base + img.text.size) return Missing();
+    const Section win{ const_cast<uint8_t*>(fn), 0x50 };
+    uint8_t* callSite = nullptr;
+    if (FindPattern(win, "48 8D 54 24 28 E8", &callSite, 1) != 1) return Missing();
+    int32_t rel = 0;
+    memcpy(&rel, callSite + 6, 4);
+    const uint8_t* target = callSite + 10 + rel;
+    if (!InText(img, target, 0x50)) return Missing();
+    const Section tWin{ const_cast<uint8_t*>(target), 0x50 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(tWin, "48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 90 28 01 00 00", &hit, 1) != 1) return Missing();
+    return SigOk(hit);
+}
+
+SigResult ResolveGrantPlayerOwnedTokens(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "%s timed out after %.2f seconds waiting to grant player-owned tokens");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || fn + 0x70 > img.text.base + img.text.size) return Missing();
+    const Section win{ const_cast<uint8_t*>(fn), 0x70 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win, "84 C0 74 0C", &hit, 1) != 1) return Missing();
+    return SigOk(hit + 2);
+}
+
 SigResult ResolveAiPriorityLookupNullCheck(const Image& img, const SigResolveContext&) {
     if (!InText(img, img.text.base, img.text.size))
         return SigFail("invalid sections");
@@ -749,13 +1004,126 @@ SigResult ResolveAiPriorityLookupUnlock(const Image& img, const SigResolveContex
     return SigOk(hit);
 }
 
+SigResult ResolvePlayerSessionInit(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CPlayerSessionManager_Deprecated::Init");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn || !InText(img, fn, 16)) return Missing();
+    if (!BytesMatch(fn, "40 55 48 8D 6C 24 A9"))
+        return SigFail("CPlayerSessionManager_Deprecated::Init prologue changed");
+    return SigOk(fn);
+}
+
+SigResult ResolvePlayerAccountCtor(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    uint8_t* hits[8]{};
+    const int n = FindPattern(img.text,
+        "48 89 5C 24 08 57 48 83 EC 20 48 8D 15 ?? ?? ?? ?? 48 8B D9 E8",
+        hits, static_cast<int>(std::size(hits)));
+    uint8_t* matched = nullptr;
+    int count = 0;
+    for (int i = 0; i < n; ++i) {
+        const uint8_t* s = CheckedRip(img, hits[i] + 0x0A, 3, 7);
+        if (s && rows::InRange(img.rdata, s, 14) && memcmp(s, "INVALID_TOKEN", 14) == 0) {
+            matched = hits[i];
+            ++count;
+        }
+    }
+    if (count == 0) return Missing();
+    if (count > 1) return Ambiguous(count);
+    if (!CheckedRip(img, matched + 0x14, 1, 5))
+        return SigFail("SPlayerAccount ctor CryString call missing");
+    return SigOk(matched);
+}
+
+SigResult ResolvePlayerAccountDtor(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CPlayerSessionManager_Deprecated::RemoteSessionStart");
+    if (!str) return Missing();
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
+    if (!lea) return Missing();
+    const uint8_t* fn = FunctionStart(img, lea);
+    if (!fn) return Missing();
+    const size_t avail = static_cast<size_t>((img.text.base + img.text.size) - fn);
+    const Section win{ const_cast<uint8_t*>(fn), avail < 0x350 ? avail : 0x350 };
+    uint8_t* hit = nullptr;
+    if (FindPattern(win,
+            "E8 ?? ?? ?? ?? 49 8D 4F 28 4C 8D 45 60 48 8D 55 90 E8 ?? ?? ?? ?? 48 8D 4D 70 E8",
+            &hit, 1) != 1) {
+        return Missing();
+    }
+    const uint8_t* dtor = CheckedRip(img, hit + 26, 1, 5);
+    if (!dtor || !InText(img, dtor, 0x30)) return Missing();
+    if (dtor[0x22] != 0xE8 || !CheckedRip(img, dtor + 0x22, 1, 5))
+        return SigFail("SPlayerAccount dtor ~CryString call moved");
+    return SigOk(dtor);
+}
+
+constexpr const char* kServiceGetterPattern =
+    "48 8B 0D ?? ?? ?? ?? 33 D2 48 85 C9 48 8D 41 38 48 0F 44 C2 C3";
+
+SigResult ResolveEntityGraphDbGetter(const Image& img, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
+        return SigFail("invalid sections");
+    const uint8_t* str = BoundedCString(img, img.rdata, "m_seededHierarchiesLock");
+    if (!str) return Missing();
+    const uint8_t* cur = img.text.base;
+    const uint8_t* end = img.text.base + img.text.size;
+    const uint8_t* matched = nullptr;
+    int count = 0;
+    while (cur < end) {
+        const Section rest{ const_cast<uint8_t*>(cur), static_cast<size_t>(end - cur) };
+        uint8_t* lea = FindRipLea(rest, 0x4C, 0x8D, 0x0D, str);
+        if (!lea) break;
+        cur = lea + 7;
+        const uint8_t* fn = FunctionStart(img, lea);
+        if (!fn || !InText(img, fn, 0x50)) continue;
+        if (!BytesMatch(fn, "48 89 54 24 10 55 53 57 41 54 48 8D AC 24")) continue;
+        if (fn[0x3C] != 0xE8) continue;
+        const uint8_t* getter = CheckedRip(img, fn + 0x3C, 1, 5);
+        if (!getter || !InText(img, getter, 21) || !BytesMatch(getter, kServiceGetterPattern)) continue;
+        if (matched != getter) {
+            matched = getter;
+            ++count;
+        }
+    }
+    if (count == 0) return Missing();
+    if (count > 1) return Ambiguous(count);
+    return SigOk(matched);
+}
+
+SigResult ResolveFreeformVarGetter(const Image& img, const SigResolveContext& ctx) {
+    const uint8_t* dbGetter = ctx.Sig("offline.entity_graph_db_getter");
+    if (!dbGetter) return Missing();
+    const uint8_t* getter = TextAt(img, dbGetter, -0x20, 21);
+    if (!getter || !BytesMatch(getter, kServiceGetterPattern))
+        return SigFail("FreeFormVariableService getter moved relative to EntityGraphDatabase getter");
+    return SigOk(getter);
+}
+
 constexpr char kStrRequestOcHierarchy[] = "SeedingProcessor::RequestOCHierarchyData";
 constexpr char kStrCheckOcHierarchy[]   = "CheckOCHierarchyDataForReseeding";
 constexpr char kStrWaitOcHierarchy[]    = "RequestAndWaitForOCHierarchyData";
 
+constexpr char kStrJoinShard[]  = "services.mission.on_player_join_shard Sent";
+constexpr char kStrLeaveShard[] = "services.mission.on_player_leave_shard Sent";
+
 // ---- capabilities ----------------------------------------------------------------------------
 
 constexpr const char* kForceOffline[]  = { "offline.is_online_store" };
+constexpr const char* kChangeServerShardPersisted[] = { "offline.change_server_shard_persisted" };
+constexpr const char* kPlayerSessionAccount[] = {
+    "offline.player_session_init", "offline.player_account_ctor", "offline.player_account_dtor",
+};
+constexpr const char* kOfflineLocalServices[] = {
+    "offline.entity_graph_db_getter", "offline.freeform_var_getter",
+};
 constexpr const char* kLoginDataSkip[] = { "offline.login_data_skip" };
 constexpr const char* kLoginBypass[]   = { "offline.login_status_bypass" };
 constexpr const char* kSeedScenarios[] = { "offline.seed_mission_scenarios" };
@@ -770,8 +1138,25 @@ constexpr const char* kWaitQueryPlayer[] = { "offline.wait_query_player_data" };
 constexpr const char* kAiPriorityGuard[] = { "offline.ai_priority_null_check", "offline.ai_priority_unlock" };
 constexpr const char* kAiPriorityLookupGuard[] = { "offline.ai_priority_lookup_null_check", "offline.ai_priority_lookup_unlock" };
 constexpr const char* kResolveSpawnLocFallback[] = { "offline.resolve_spawn_location_invalid_jump", "offline.resolve_spawn_location_fallback" };
+constexpr const char* kSolarSystemFallback[]     = { "offline.solar_system_fallback", "offline.replication_model", "offline.replication_model_vtable" };
+constexpr const char* kMissionPlayerShard[]      = { "offline.mission_player_join_shard", "offline.mission_player_leave_shard" };
+constexpr const char* kCreatePlayerBubble[]      = { "offline.create_player_streaming_bubble" };
+constexpr const char* kSetNodeNullGuard[]        = { "offline.set_node_null_guard" };
+constexpr char kStrWaitClientPlayer[] = "%s timed out after %.2f seconds waiting for client player id to be set";
+constexpr char kStrWaitClientActor[]  = "%s timed out after %.2f seconds waiting for client actor id to be set";
+
+constexpr const char* kWaitClientPlayer[]        = { "offline.wait_client_player" };
+constexpr const char* kWaitClientActor[]         = { "offline.wait_client_actor" };
+constexpr const char* kWaitGameRulesSpawning[]   = { "offline.wait_gamerules_spawning_module" };
+constexpr const char* kInitActionMapClient[]     = { "offline.init_action_map_client_player" };
+constexpr const char* kSetLocalPlayerId[]        = { "offline.set_local_player_id" };
+constexpr const char* kResourceAddRefGuard[]     = { "offline.resource_addref_null_guard" };
+constexpr const char* kWorldBuilderUpdate[]      = { "offline.worldbuilder_update_planet" };
+constexpr const char* kEstablishContextGeid[]    = { "offline.establish_context_geid" };
+constexpr const char* kLoadingScreenFlag[]       = { "offline.loading_screen_flag" };
+constexpr const char* kGetClientActorHandle[]    = { "offline.get_client_actor_handle" };
+constexpr const char* kGrantPlayerOwnedTokens[]  = { "offline.grant_player_owned_tokens" };
 constexpr const char* kHandshake[] = {
-    "offline.handshake_gate.1", "offline.handshake_gate.2",
     "offline.is_online_flag",
 };
 constexpr const char* kMegamapCase[] = { "offline.megamap_tolower_call" };
@@ -812,6 +1197,9 @@ static_assert(std::size(kStreams) == 3 + kEchoStreams);
 
 constexpr Capability kCaps[] = {
     { "offline.force_offline",           kForceOffline,   std::size(kForceOffline) },
+    { "offline.change_server_shard_persisted", kChangeServerShardPersisted, std::size(kChangeServerShardPersisted) },
+    { "offline.player_session_account",  kPlayerSessionAccount, std::size(kPlayerSessionAccount) },
+    { "offline.local_services",          kOfflineLocalServices, std::size(kOfflineLocalServices) },
     { "offline.handshake",               kHandshake,      std::size(kHandshake) },
     { "offline.megamap_case",            kMegamapCase,    std::size(kMegamapCase) },
     { "offline.boot_pu",                 kBootPu,         std::size(kBootPu) },
@@ -836,6 +1224,21 @@ constexpr Capability kCaps[] = {
     { "offline.ai_priority_null_guard",  kAiPriorityGuard, std::size(kAiPriorityGuard) },
     { "offline.ai_priority_lookup_guard", kAiPriorityLookupGuard, std::size(kAiPriorityLookupGuard) },
     { "offline.resolve_spawn_location_fallback", kResolveSpawnLocFallback, std::size(kResolveSpawnLocFallback) },
+    { "offline.solar_system_fallback",           kSolarSystemFallback,     std::size(kSolarSystemFallback) },
+    { "offline.mission_player_shard",            kMissionPlayerShard,      std::size(kMissionPlayerShard) },
+    { "offline.create_player_streaming_bubble",  kCreatePlayerBubble,      std::size(kCreatePlayerBubble) },
+    { "offline.set_node_null_guard",             kSetNodeNullGuard,        std::size(kSetNodeNullGuard) },
+    { "offline.wait_client_player",              kWaitClientPlayer,        std::size(kWaitClientPlayer) },
+    { "offline.wait_client_actor",               kWaitClientActor,         std::size(kWaitClientActor) },
+    { "offline.wait_gamerules_spawning_module",  kWaitGameRulesSpawning,   std::size(kWaitGameRulesSpawning) },
+    { "offline.init_action_map_client_player",   kInitActionMapClient,     std::size(kInitActionMapClient) },
+    { "offline.set_local_player_id",             kSetLocalPlayerId,        std::size(kSetLocalPlayerId) },
+    { "offline.resource_addref_null_guard",      kResourceAddRefGuard,     std::size(kResourceAddRefGuard) },
+    { "offline.worldbuilder_update_planet",      kWorldBuilderUpdate,      std::size(kWorldBuilderUpdate) },
+    { "offline.establish_context_geid",          kEstablishContextGeid,    std::size(kEstablishContextGeid) },
+    { "offline.loading_screen_flag",             kLoadingScreenFlag,       std::size(kLoadingScreenFlag) },
+    { "offline.get_client_actor_handle",         kGetClientActorHandle,    std::size(kGetClientActorHandle) },
+    { "offline.grant_player_owned_tokens",       kGrantPlayerOwnedTokens,  std::size(kGrantPlayerOwnedTokens) },
     { "inventory.filter_validator",      kFilterHook,     std::size(kFilterHook) },
     { "inventory.projection_validator",  kProjectionHook, std::size(kProjectionHook) },
     { "elevator.crash_guard",            kElevatorGuard,  std::size(kElevatorGuard) },
@@ -881,8 +1284,31 @@ extern const SigDef kOfflineSignatures[] = {
     { "offline.ai_priority_lookup_unlock",  nullptr, 0, 0, ResolveAiPriorityLookupUnlock, { "offline.ai_priority_lookup_null_check" } },
     { "offline.resolve_spawn_location_invalid_jump", nullptr, 0, 0, ResolveSpawnLocInvalidJump, {} },
     { "offline.resolve_spawn_location_fallback",     nullptr, 0, 0, ResolveSpawnLocFallback, {} },
-    SCO_HS(1), SCO_HS(2),
-    { "offline.is_online_flag",             nullptr, 0, 0, ResolveRip<kIsOnlineFlag>, { "offline.handshake_gate.1" } },
+    { "offline.solar_system_fallback",               nullptr, 0, 0, ResolveSolarSystemFallback, {} },
+    { "offline.replication_model",                 nullptr, 0, 0, ResolveReplicationModel, {} },
+    { "offline.replication_model_vtable",          nullptr, 0, 0, ResolveReplicationModelVtable, {} },
+    { "offline.mission_player_join_shard",         nullptr, 0, 0, ResolveMissionPlayerShard<kStrJoinShard>, {} },
+    { "offline.mission_player_leave_shard",        nullptr, 0, 0, ResolveMissionPlayerShard<kStrLeaveShard>, {} },
+    { "offline.create_player_streaming_bubble",    nullptr, 0, 0, ResolveCreatePlayerStreamingBubble, {} },
+    { "offline.set_node_null_guard",               nullptr, 0, 0, ResolveSetNodeNullGuard, {} },
+    { "offline.wait_client_player",                nullptr, 0, 0, ResolveWaitClientTimeout<kStrWaitClientPlayer>, {} },
+    { "offline.wait_client_actor",                 nullptr, 0, 0, ResolveWaitClientTimeout<kStrWaitClientActor>, {} },
+    { "offline.wait_gamerules_spawning_module",    nullptr, 0, 0, ResolveWaitGameRulesSpawningModule, {} },
+    { "offline.init_action_map_client_player",     nullptr, 0, 0, ResolveInitActionMapClientPlayer, {} },
+    { "offline.set_local_player_id",               nullptr, 0, 0, ResolveSetLocalPlayerId, {} },
+    { "offline.resource_addref_null_guard",        nullptr, 0, 0, ResolveResourceAddRefNullGuard, {} },
+    { "offline.worldbuilder_update_planet",        nullptr, 0, 0, ResolveWorldBuilderUpdatePlanet, {} },
+    { "offline.establish_context_geid",            nullptr, 0, 0, ResolveEstablishContextGeid, {} },
+    { "offline.loading_screen_flag",               nullptr, 0, 0, ResolveLoadingScreenFlag, {} },
+    { "offline.get_client_actor_handle",           nullptr, 0, 0, ResolveGetClientActorHandle, {} },
+    { "offline.grant_player_owned_tokens",         nullptr, 0, 0, ResolveGrantPlayerOwnedTokens, {} },
+    { "offline.change_server_shard_persisted",     nullptr, 0, 0, ResolveChangeServerShardPersisted, { "asop.shard_persisted" } },
+    { "offline.player_session_init",               nullptr, 0, 0, ResolvePlayerSessionInit, {} },
+    { "offline.player_account_ctor",               nullptr, 0, 0, ResolvePlayerAccountCtor, {} },
+    { "offline.player_account_dtor",               nullptr, 0, 0, ResolvePlayerAccountDtor, {} },
+    { "offline.entity_graph_db_getter",            nullptr, 0, 0, ResolveEntityGraphDbGetter, {} },
+    { "offline.freeform_var_getter",               nullptr, 0, 0, ResolveFreeformVarGetter, { "offline.entity_graph_db_getter" } },
+    { "offline.is_online_flag",             nullptr, 0, 0, ResolveIsOnlineFlag, { "asop.shard_persisted" } },
     { "offline.megamap_tolower_call",       nullptr, 0, 0, ResolveMegamapCall, {} },
     { "offline.boot_frontend_request",      nullptr, 0, 0, ResolveBootFrontend, {} },
     { "offline.str_pu",                     nullptr, 0, 0, ResolveString<kPu>, {} },

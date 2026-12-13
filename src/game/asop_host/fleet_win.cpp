@@ -35,11 +35,11 @@ constexpr DWORD   kRetrievedSpawnMs    = 90000;    // OnVehicleSpawned may match
 constexpr DWORD   kRaiseAfterStoreMs   = 2000;
 constexpr DWORD   kStoreCheckMs        = 15000;    // a stored ship still in the world after this: the store failed
 
-constexpr size_t kVehicleDataSize = 0x138;   // SVehicleProviderData
-constexpr size_t kVehicleUrn      = 0xA8;    // CSCURN in a list entry
+constexpr size_t kVehicleDataSize = 0x140;   // SVehicleProviderData
+constexpr size_t kVehicleUrn      = 0xB8;    // CSCURN in a list entry
 constexpr size_t kVehicleUrnSize  = 0x28;
 constexpr size_t kUrnId           = 0x10;    // the 16-byte id in a CSCURN
-constexpr size_t kProviderBegin   = 0x78, kProviderEnd = 0x80;
+constexpr size_t kProviderBegin   = 0xA8, kProviderEnd = 0xB0;
 constexpr size_t kRequestClass    = 0x98;    // SATCActionRequest: IEntityClass*
 constexpr size_t kLiftStateField  = 0x60;    // CSCLoadingPlatformManager: int32 state
 
@@ -301,7 +301,7 @@ bool ReadEntityPlace(uint64_t id, char* name, size_t n, uint64_t& zoneId) {
         if (!e) return false;
         const char* s = VCall<const char*>(e, 0x78);
         if (s) strncpy_s(name, n, s, _TRUNCATE);
-        const uintptr_t zone = VCall<uintptr_t>(e, 0x6B8);
+        const uintptr_t zone = VCall<uintptr_t>(e, 0x6C8);
         zoneId = zone ? ZoneId(zone) : 0;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -1105,22 +1105,45 @@ struct TerminalSnapshot {
             claimedThisPatch, sameLocation, matchesFilter;   // the selected row (or row 0)
 };
 
+bool ReadableRange(uintptr_t addr, size_t len) {
+    if (!len) return true;
+    if (addr < 0x10000 || addr > 0x00007FFFFFFFFFFFull || addr + len < addr || addr + len > 0x0000800000000000ull)
+        return false;
+    uintptr_t cur = addr;
+    const uintptr_t end = addr + len;
+    while (cur < end) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(reinterpret_cast<const void*>(cur), &mbi, sizeof(mbi)) != sizeof(mbi)) return false;
+        if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) return false;
+        constexpr DWORD kReadMask = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                                    PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        if ((mbi.Protect & kReadMask) == 0) return false;
+        const uintptr_t regionEnd = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+        if (regionEnd <= cur) return false;
+        cur = regionEnd;
+    }
+    return true;
+}
+
 bool ReadTerminal(uintptr_t kiosk, uintptr_t provider, TerminalSnapshot& s) {
+    if (!ReadableRange(kiosk, 0xA90)) return false;
     __try {
         s.providerRows = -1;
-        if (provider) {
+        if (provider && ReadableRange(provider, kProviderEnd + 8)) {
             const uintptr_t pb = Rd<uintptr_t>(provider + kProviderBegin), pe = Rd<uintptr_t>(provider + kProviderEnd);
-            if (pe >= pb && (pe - pb) % kVehicleDataSize == 0) s.providerRows = static_cast<int64_t>((pe - pb) / kVehicleDataSize);
+            if (pe >= pb && (pe - pb) % kVehicleDataSize == 0 && (pe == pb || ReadableRange(pb, pe - pb)))
+                s.providerRows = static_cast<int64_t>((pe - pb) / kVehicleDataSize);
         }
-        const uintptr_t begin = Rd<uintptr_t>(kiosk + 0xF0), end = Rd<uintptr_t>(kiosk + 0xF8);
+        const uintptr_t begin = Rd<uintptr_t>(kiosk + 0x150), end = Rd<uintptr_t>(kiosk + 0x158);
         if (end < begin || (end - begin) % 0x16C0 || (end - begin) / 0x16C0 > 8192) return false;
+        if (end > begin && !ReadableRange(begin, end - begin)) return false;
         s.rows = static_cast<int64_t>((end - begin) / 0x16C0);
-        s.maxShipClass = Rd<int32_t>(kiosk + 0xA08);           // MaxShipDockingClass (synced field +0xA00)
-        s.maxGroundClass = Rd<int32_t>(kiosk + 0xA18);         // MaxGroundDockingClass
-        s.selected = Rd<int64_t>(kiosk + 0x278 + 0x48);        // CurrentVehicleIndex
-        s.deliverySystem = Rd<int64_t>(kiosk + 0x198 + 0x48);  // DeliverySystemSetup
-        s.capacity = Rd<int64_t>(kiosk + 0x400 + 0x48);        // StorageCapacity
-        s.used = Rd<int64_t>(kiosk + 0x450 + 0x48);            // StorageUsed
+        s.maxShipClass = Rd<int32_t>(kiosk + 0xA78);           // MaxShipDockingClass (synced field +0xA70)
+        s.maxGroundClass = Rd<int32_t>(kiosk + 0xA88);         // MaxGroundDockingClass
+        s.selected = Rd<int64_t>(kiosk + 0x2D8 + 0x48);        // CurrentVehicleIndex
+        s.deliverySystem = Rd<int64_t>(kiosk + 0x1F8 + 0x48);  // DeliverySystemSetup
+        s.capacity = Rd<int64_t>(kiosk + 0x460 + 0x48);        // StorageCapacity
+        s.used = Rd<int64_t>(kiosk + 0x4B0 + 0x48);            // StorageUsed
         s.deliverable = s.deliverOk = 0;
         for (uintptr_t e = begin; e < end; e += 0x16C0) {
             const bool can = Rd<uint8_t>(e + 0x4D0 + 0x41) != 0;
@@ -1141,20 +1164,20 @@ bool ReadTerminal(uintptr_t kiosk, uintptr_t provider, TerminalSnapshot& s) {
         s.sameLocation = Rd<uint8_t>(e + 0xAC0 + 0x41);
         s.matchesFilter = Rd<uint8_t>(e + 0xC30 + 0x41);
         // The inputs of CanBeDelivered: the row's URN (+0x1698) must be set (none of its bytes the
-        // "none" value, 0x441F50), and the provider's entry with that URN must have +0xA0 == 1.
+        // "none" value, 0x441F50), and the provider's entry with that URN must have +0xB0 == 1.
         const uintptr_t urn = e + 0x1698;
         s.urnNs = Rd<uint8_t>(urn + 0x00);
         s.urnType = Rd<uint8_t>(urn + 0x01);
         s.urnKind = Rd<uint8_t>(urn + 0x08);
         s.urnVariant = Rd<uint8_t>(urn + 0x20);
-        s.urnValid = s.urnNs != 0x11 && s.urnType != 0x1E && s.urnKind != 5;
+        s.urnValid = s.urnNs != 0x12 && s.urnType != 0x1F && s.urnKind != 5;
         s.deliverableField = -1;
         if (provider && s.providerRows > 0) {
             const uintptr_t pb = Rd<uintptr_t>(provider + kProviderBegin);
             for (int64_t k = 0; k < s.providerRows; ++k) {
                 const uintptr_t pe = pb + static_cast<uintptr_t>(k) * kVehicleDataSize;
                 if (!memcmp(reinterpret_cast<const void*>(pe + kVehicleUrn + kUrnId), reinterpret_cast<const void*>(urn + kUrnId), 16)) {
-                    s.deliverableField = Rd<int32_t>(pe + 0xA0);
+                    s.deliverableField = Rd<int32_t>(pe + kVehicleUrn - 8);
                     break;
                 }
             }
@@ -1170,10 +1193,12 @@ bool ReadTerminal(uintptr_t kiosk, uintptr_t provider, TerminalSnapshot& s) {
 // Returns how many; out gets up to max fleet indices.
 int DroppedShips(uintptr_t kiosk, uintptr_t provider, int* out, int max) {
     int dropped = 0;
+    if (!ReadableRange(kiosk, 0x160) || !ReadableRange(provider, kProviderEnd + 8)) return 0;
     __try {
-        const uintptr_t kb = Rd<uintptr_t>(kiosk + 0xF0), ke = Rd<uintptr_t>(kiosk + 0xF8);
+        const uintptr_t kb = Rd<uintptr_t>(kiosk + 0x150), ke = Rd<uintptr_t>(kiosk + 0x158);
         const uintptr_t pb = Rd<uintptr_t>(provider + kProviderBegin), pe = Rd<uintptr_t>(provider + kProviderEnd);
         if (ke < kb || pe < pb || (pe - pb) / kVehicleDataSize > 8192 || (ke - kb) / 0x16C0 > 8192) return 0;
+        if ((ke > kb && !ReadableRange(kb, ke - kb)) || (pe > pb && !ReadableRange(pb, pe - pb))) return 0;
         for (uintptr_t p = pb; p + kVehicleDataSize <= pe; p += kVehicleDataSize) {
             const int ship = FleetShipIndexOfUrnId(reinterpret_cast<const uint64_t*>(p + kVehicleUrn + kUrnId));
             if (ship < 0) continue;
@@ -1290,14 +1315,31 @@ bool PatchOnRequestOpen(char* why, size_t n) {
         snprintf(why, n, "OnRequestOpen +0x%X isn't the expected jmp", asop::kOpenPatchSite);
         return false;
     }
-    uint8_t* stub = sco::hook::AllocateNear(open, 16);
+    const uint8_t* reload = open + asop::kOpenAtcReload;
+    const size_t reloadLen = (reload[0] == 0x48 && reload[1] == 0x8B && (reload[2] & 0xC7) == 0x45) ? 4
+                           : (reload[0] == 0x48 && reload[1] == 0x8B && (reload[2] & 0xC7) == 0x85) ? 7 : 0;
+    if (!reloadLen) {
+        snprintf(why, n, "OnRequestOpen +0x%X isn't mov rdi, [rbp+disp]", asop::kOpenAtcReload);
+        return false;
+    }
+    uint8_t* stub = sco::hook::AllocateNear(open, 32);
     if (!stub) { snprintf(why, n, "no executable memory near OnRequestOpen"); return false; }
-    static const uint8_t kReloadRdi[] = { 0x48, 0x8B, 0xBD, 0xD8, 0x00, 0x00, 0x00 };   // mov rdi, [rbp+0xD8]
-    memcpy(stub, kReloadRdi, sizeof(kReloadRdi));
-    stub[7] = 0xE9;                                                                    // jmp OnRequestOpen+0x963
-    const int32_t back = static_cast<int32_t>((open + asop::kOpenClientHalf) - (stub + 12));
-    memcpy(stub + 8, &back, 4);
-    FlushInstructionCache(GetCurrentProcess(), stub, 12);
+    memcpy(stub, reload, reloadLen);
+    // Server half clobbers r15 (caller player handle) and r13d (0xFFF handle generation mask).
+    const uint8_t userReload[13] = {
+        0x4C, 0x8B, 0xBE,
+        static_cast<uint8_t>(asop::kKioskUser & 0xFF),
+        static_cast<uint8_t>((asop::kKioskUser >> 8) & 0xFF),
+        static_cast<uint8_t>((asop::kKioskUser >> 16) & 0xFF),
+        static_cast<uint8_t>((asop::kKioskUser >> 24) & 0xFF),
+        0x41, 0xBD, 0xFF, 0x0F, 0x00, 0x00,   // mov r13d, 0xFFF
+    };
+    memcpy(stub + reloadLen, userReload, sizeof(userReload));
+    const size_t stubBody = reloadLen + sizeof(userReload);
+    stub[stubBody] = 0xE9;                                                             // jmp OnRequestOpen+kOpenClientHalf
+    const int32_t back = static_cast<int32_t>((open + asop::kOpenClientHalf) - (stub + stubBody + 5));
+    memcpy(stub + stubBody + 1, &back, 4);
+    FlushInstructionCache(GetCurrentProcess(), stub, stubBody + 5);
     uint8_t jmp[5] = { 0xE9 };
     const int32_t to = static_cast<int32_t>(stub - (open + asop::kOpenPatchSite + 5));
     memcpy(jmp + 1, &to, 4);
@@ -1373,8 +1415,8 @@ void InstallFleet() {
     g_liftClose       = reinterpret_cast<LiftRequestFn>(sco::Sig("lift.close_request"));
     g_liftOpen        = reinterpret_cast<LiftRequestFn>(sco::Sig("lift.open_request"));
     g_insuranceConfig = reinterpret_cast<uintptr_t*>(sco::Sig("insurance.config"));
-    if (const uint8_t* deliver = sco::Sig("asop.rm_request_deliver")) {
-        g_callerSlot = static_cast<size_t>(Rel32(deliver + 0x44));   // call [rax+disp32] at +0x3F (pinned 0xA0)
+    if (sco::Sig("asop.rm_request_deliver")) {
+        g_callerSlot = asop::kCallerLookupSlot;
     }
     if (const uint8_t* kind = sco::Sig("asop.inventory_kind")) g_inventoryKind = *kind;
 

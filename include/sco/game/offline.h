@@ -27,15 +27,23 @@ struct Capability {
 const Capability* Capabilities(size_t& count);
 
 // ---- patches.cpp --------------------------------------------------------------------------------
-// offline.is_online_store: the one `mov [rax+0x606], r12b` (44 88 A0 06 06 00 00), the IsOnline
-//   store; the pattern pins the field offset 0x60E. sc-offline overwrites it with a 0 store.
-// offline.handshake_gate.1 .. .<kHandshakeSites>: every `cmp [rip+flag], r8b-r15b; je` (44 38 ModRM
-//   with mod/rm = rip, 0F 84 at +7) followed within +13..+25 by `lea rdx, "sessionGuid"`, in address
-//   order. All of them compare the same flag. The je sc-offline nops (6 bytes) is at +kHandshakeJe.
-constexpr int    kHandshakeSites = 2;
+// offline.is_online_store: the one `mov [rax+0x606], r12b` (44 88 A0 06 06 00 00 on 5.0+, 0x60E on
+//   4.x), the IsOnline store; sc-offline overwrites it with a 0 store using its disp32.
+// offline.change_server_shard_persisted: the `mov al, 1` (B0 01) before `mov [rip+IsShardPersisted], al`
+//   and "Change Server End" in ChangeServer; sc-offline replaces it with `xor al, al` (32 C0) so
+//   offline PU maps run with IsShardPersisted = 0 even when 5.0+ constant-folds IsOnline = 1.
+// offline.player_session_init: CPlayerSessionManager_Deprecated::Init (7-byte prologue 40 55 48 8D 6C 24 A9);
+//   5.0+ dead-code-eliminated its `!IsOnline` default_1 offline account initialization, so sc-offline
+//   detours Init to construct SPlayerAccount (offline.player_account_ctor / offline.player_account_dtor),
+//   call CreateOfflineAccount (vt[0x18]), and register it via LocalSessionStart (vt[0x00]).
+// offline.entity_graph_db_getter, offline.freeform_var_getter: CServicesManager getters (48 8B 0D disp32 ...)
+//   whose `!IsOnline` fallback to the adjacent +8 offline globals (COfflineEntityGraphDatabase and
+//   CSinglePlayerFreeFormVariableService) was constant-folded out on 5.0+; sc-offline adds +8 to disp32.
+// offline.handshake_gate.1 .. .<kHandshakeSites>: on 4.x, every `cmp [rip+flag], r8b-r15b; je`
+//   followed within +13..+25 by `lea rdx, "sessionGuid"`. 5.0+ removed those IsOnline gates (0 sites).
+constexpr int    kHandshakeSites = 0;
 constexpr size_t kHandshakeJe    = 7;
-// offline.is_online_flag: the flag those gates compare (RIP target of handshake_gate.1). The
-//   persisted-shard byte the ASOP gate rows check is the next byte (+1).
+// offline.is_online_flag: the gEnv->bOnline byte (asop.shard_persisted - 1).
 // offline.megamap_tolower_call: in the `map` command's handler (the lea r8 within 32 bytes after the
 //   `lea rdx, "Load a map, same usage as 'megamap' cvar."` registration, the handler inside .text),
 //   the one `call` at +15 of two `lea rcx, [rsp+0x30]; call` pairs 10 bytes apart whose second
