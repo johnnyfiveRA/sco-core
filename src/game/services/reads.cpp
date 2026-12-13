@@ -113,7 +113,7 @@ const char* ZoneName(uintptr_t zone) { return VCall<const char*>(zone, 0x238); }
 
 uint64_t ZoneId(uintptr_t zone) {
     uint8_t tmp[16] = {};
-    const uint64_t* id = VCall<const uint64_t*>(zone, 0x60, tmp);
+    const uint64_t* id = VCall<const uint64_t*>(zone, 0x70, tmp);
     return id ? *id : 0;
 }
 

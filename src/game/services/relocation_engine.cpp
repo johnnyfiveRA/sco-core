@@ -12,15 +12,16 @@
 namespace sco::game::services {
 namespace {
 constexpr size_t kActorTeleportComponentSlot = 0x9D8;  // to_camera+0x368, pinned by teleport.to_camera and teleport.relocation
-constexpr size_t kComponentMoveSlot = 0x158;           // to_camera+0x376, pinned by teleport.relocation
-constexpr size_t kParamsBytes = 0x80;
+constexpr size_t kComponentMoveSlot = 0x158;           // to_camera+0x30b, pinned by teleport.relocation
+constexpr size_t kParamsBytes = 0x90;                  // 0x80 base + 8-byte CryString reason at +0x80 in 5.0
 constexpr size_t kParamsZoneId = 0x00;       // u64
-constexpr size_t kParamsRotation = 0x08;     // double x y z w, in the zone's frame (teleport.relocation: stores at +0x25e..+0x27c)
+constexpr size_t kParamsRotation = 0x08;     // double x y z w, in the zone's frame (teleport.relocation: stores at +0x1ec..+0x1fb)
 constexpr size_t kParamsLocalPos = 0x28;     // double x y z, in the zone's frame
 constexpr size_t kParamsScale = 0x40;        // double 1.0, as v0.7.7 and the game's own constant at to_camera+0x205
 constexpr size_t kParamsWorldPos = 0x48;     // double x y z
 constexpr size_t kParamsWorldRotation = 0x60;  // float x y z w, the same orientation in the world frame
 constexpr size_t kParamsZoneChange = 0x7D;   // byte, 1 as v0.7.7 set it for every explicit zone target
+constexpr size_t kParamsReasonStr = 0x80;    // CryStringT<char> added in 5.0 (asserts m_str != 0)
 
 uintptr_t Rd(uintptr_t p) { return *reinterpret_cast<const uintptr_t*>(p); }
 
@@ -65,11 +66,20 @@ bool Move(const sc_relocation_request* request) {
     std::memcpy(params + kParamsWorldPos, world, 3 * sizeof(double));
     std::memcpy(params + kParamsWorldRotation, worldRotationF, sizeof(worldRotationF));
     params[kParamsZoneChange] = 1;
+    using StrCtorFn = void*(__fastcall*)(void*, const char*);
+    using StrDtorFn = void(__fastcall*)(void*);
+    const auto strCtor = reinterpret_cast<StrCtorFn>(sco::Sig("fleet.string_ctor"));
+    const auto strDtor = reinterpret_cast<StrDtorFn>(sco::Sig("fleet.string_dtor"));
+    if (strCtor) strCtor(params + kParamsReasonStr, "");
     using Getter = uintptr_t(__fastcall*)(uintptr_t);
     using Teleport = void(__fastcall*)(uintptr_t, void*);
     const uintptr_t component = reinterpret_cast<Getter>(Rd(Rd(actor) + kActorTeleportComponentSlot))(actor);
-    if (!component) return false;
+    if (!component) {
+        if (strCtor && strDtor) strDtor(params + kParamsReasonStr);
+        return false;
+    }
     reinterpret_cast<Teleport>(Rd(Rd(component) + kComponentMoveSlot))(component, params);
+    if (strCtor && strDtor) strDtor(params + kParamsReasonStr);
     return true;
 }
 

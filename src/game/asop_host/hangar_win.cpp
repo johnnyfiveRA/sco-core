@@ -62,11 +62,6 @@ struct DeadControl {
 };
 alignas(16) static DeadControl g_deadControl;
 alignas(16) static uint8_t g_deadState[1024];
-struct HeldControl {
-    uint8_t bytes[256] = {};
-    HeldControl() { bytes[0x28] = bytes[0x29] = bytes[0x2A] = bytes[0x2B] = 0xFF; bytes[0x50] = 1; }
-};
-alignas(16) static HeldControl g_heldControl;
 
 static const char* AnswerByValue(int s, int n, uintptr_t out) {
     const ValueKind* kind = nullptr;
@@ -80,17 +75,26 @@ static const char* AnswerByValue(int s, int n, uintptr_t out) {
         return "no handle";
     }
     uintptr_t* f = reinterpret_cast<uintptr_t*>(out);
-    if (*kind == ValueKind::EmptyList) {
-        uint8_t* state = static_cast<uint8_t*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 0x400));
-        if (state) {
+    if (uint8_t* mem = static_cast<uint8_t*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 0x500))) {
+        uint8_t* ctrl = mem;
+        uint8_t* state = mem + 0x100;
+        ctrl[0x28] = ctrl[0x29] = ctrl[0x2A] = ctrl[0x2B] = 0xFF;
+        if (*kind == ValueKind::EmptyList) {
+            ctrl[0x50] = 1;
             state[0xC8] = 1;
             state[0x118] = 1;
-            f[0] = reinterpret_cast<uintptr_t>(g_heldControl.bytes);
+            f[0] = reinterpret_cast<uintptr_t>(ctrl);
             f[1] = 0;
             f[2] = reinterpret_cast<uintptr_t>(state);
             f[3] = 0;
             return "a future holding an empty list";
         }
+        ctrl[0x51] = 1;
+        f[0] = reinterpret_cast<uintptr_t>(ctrl);
+        f[1] = 0;
+        f[2] = reinterpret_cast<uintptr_t>(state);
+        f[3] = 0;
+        return "an abandoned future";
     }
     f[0] = reinterpret_cast<uintptr_t>(g_deadControl.bytes);
     f[1] = 0;
@@ -181,6 +185,10 @@ bool SwapHubSlot(HubFn hub, HubFn* real) {
 // feature RequestPlayerHangarPermissions): this thread's depth counter is nonzero there. Elsewhere
 // the game still sees the null internal services it checks for.
 static thread_local int t_inInstanceRequest = 0;
+struct HubScope {
+    HubScope() noexcept { ++t_inInstanceRequest; }
+    ~HubScope() noexcept { --t_inInstanceRequest; }
+};
 static HubFn g_realHub = nullptr;
 
 static uintptr_t __fastcall InstanceRequestHub(uintptr_t service) {
@@ -281,7 +289,9 @@ static bool IimVisibleHere(uintptr_t lambda) {
 }
 
 static void RunIimCall(IimContinuationFn fn, uintptr_t lambda, uintptr_t a2, uintptr_t a3) {
+    ++t_inInstanceRequest;
     __try { fn(lambda, a2, a3); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("[iim] fault in a hangar continuation run on the main thread"); }
+    --t_inInstanceRequest;
 }
 
 struct IimContext { IimContinuationFn fn; uintptr_t lambda,a2,a3; };
@@ -619,6 +629,9 @@ static void LogPermissions(const uint8_t* result) {
 }
 
 static void __fastcall PermissionsContinuationHook(uintptr_t lambda, const uint8_t* result, uintptr_t a3, uintptr_t a4) {
+    if (!admitted.load()) { g_permissionsContinuationOrig(lambda, result, a3, a4); return; }
+    PrepareHub();
+    HubScope hub;
     if (g_hangar[kDiagnostics].on && result && IimBudget()) LogPermissions(result);
     g_permissionsContinuationOrig(lambda, result, a3, a4);
 }
@@ -658,6 +671,9 @@ void InstallHangars() {
         g_bubbleFind = reinterpret_cast<BubbleFindFn>(sco::Sig("hangar.bubble_map_find"));
         HangarInstalled(kInstance,
             EnsureHangarHook("hangar.request_permissions", 5, reinterpret_cast<void*>(&PermissionsHook), reinterpret_cast<void**>(&g_permissionsOrig))
+            && (!sco::Sig("hangar.permissions_continuation") ||
+                EnsureHangarHook("hangar.permissions_continuation", 5, reinterpret_cast<void*>(&PermissionsContinuationHook),
+                                 reinterpret_cast<void**>(&g_permissionsContinuationOrig)))
             && EnsureHangarHook("hangar.iim_find_hangars", 5, reinterpret_cast<void*>(&IimFindHook), reinterpret_cast<void**>(&g_iimFindOrig))
             && EnsureHangarHook("hangar.iim_unstow_hangar", 5, reinterpret_cast<void*>(&IimUnstowHook), reinterpret_cast<void**>(&g_iimUnstowOrig))
             && EnsureHangarHook("hangar.iim_creation_batch", 5, reinterpret_cast<void*>(&IimCreationHook), reinterpret_cast<void**>(&g_iimCreationOrig))

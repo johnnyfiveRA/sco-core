@@ -40,6 +40,7 @@ constexpr Check kOpenChecks[] = {
     { 0xA0F, "89 BE 58 0A 00 00",     "layout changed at +0xa0f" },   // added: mov [rsi+0xA58], edi (location id)
     { 0xA15, "E9 ?? ?? ?? ??",        "layout changed at +0xa15" },   // patch site
     { 0xA1A, "80 3D ?? ?? ?? ?? 00",  "layout changed at +0xa1a" },   // client half: cmp byte [client gate], 0
+    { 0xAC9, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ??", "layout changed at +0xac9" }, // client actor lookup
 };
 constexpr FnSpec kOpen{ "48 89 54 24 10 55 53 56 57 41 55 41 56 48 8D 6C 24 88",
                         kOpenChecks, std::size(kOpenChecks), OpenExtra };

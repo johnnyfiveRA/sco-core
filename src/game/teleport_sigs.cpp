@@ -58,7 +58,7 @@ bool VerifyZoneSlots(const Image& img) {
     if (!lea) return false;
     const struct { ptrdiff_t off; const char* bytes; } checks[] = {
         { -0x1D1, "FF 50 78" }, { -0x1C2, "FF 50 08" },
-        { -0x1B6, "FF 50 08" }, { -0x1E, "FF 50 60" },
+        { -0x1B6, "FF 50 08" }, { -0x32, "FF 50 70" }, { -0x1E, "FF 50 60" },
     };
     for (const auto& c : checks) {
         const uint8_t* at = TeleportTextAt(img, lea, c.off, 3);

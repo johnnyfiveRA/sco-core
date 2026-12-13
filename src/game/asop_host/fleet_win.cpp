@@ -1322,24 +1322,50 @@ bool PatchOnRequestOpen(char* why, size_t n) {
         snprintf(why, n, "OnRequestOpen +0x%X isn't mov rdi, [rbp+disp]", asop::kOpenAtcReload);
         return false;
     }
-    uint8_t* stub = sco::hook::AllocateNear(open, 32);
+    const uint8_t* mgrLoad = open + asop::kOpenClientMgrLoad;
+    const uint8_t* actorCall = open + asop::kOpenClientActorCall;
+    if (mgrLoad[0] != 0x48 || mgrLoad[1] != 0x8B || mgrLoad[2] != 0x0D || actorCall[0] != 0xE8) {
+        snprintf(why, n, "OnRequestOpen +0x%X isn't client actor lookup", asop::kOpenClientMgrLoad);
+        return false;
+    }
+    const uintptr_t clientMgrSlot = reinterpret_cast<uintptr_t>(mgrLoad + 7 + Rel32(mgrLoad + 3));
+    const uint8_t* getter = actorCall + 5 + Rel32(actorCall + 1);
+    if (getter[0x06] != 0x48 || getter[0x07] != 0x8D || getter[0x08] != 0x99) {
+        snprintf(why, n, "GetClientActorPtr +0x06 isn't lea rbx, [rcx+disp32]");
+        return false;
+    }
+    int32_t actorDisp = 0;
+    memcpy(&actorDisp, getter + 0x09, sizeof(actorDisp));
+
+    uint8_t* stub = sco::hook::AllocateNear(open, 64);
     if (!stub) { snprintf(why, n, "no executable memory near OnRequestOpen"); return false; }
-    memcpy(stub, reload, reloadLen);
-    // Server half clobbers r15 (caller player handle) and r13d (0xFFF handle generation mask).
-    const uint8_t userReload[13] = {
-        0x4C, 0x8B, 0xBE,
-        static_cast<uint8_t>(asop::kKioskUser & 0xFF),
-        static_cast<uint8_t>((asop::kKioskUser >> 8) & 0xFF),
-        static_cast<uint8_t>((asop::kKioskUser >> 16) & 0xFF),
-        static_cast<uint8_t>((asop::kKioskUser >> 24) & 0xFF),
-        0x41, 0xBD, 0xFF, 0x0F, 0x00, 0x00,   // mov r13d, 0xFFF
+    size_t pos = 0;
+    memcpy(stub + pos, reload, reloadLen); pos += reloadLen;
+    // Server half clobbers r15 (caller CActor component handle) and r13d (0xFFF generation mask).
+    stub[pos++] = 0x48; stub[pos++] = 0xB8;
+    memcpy(stub + pos, &clientMgrSlot, sizeof(clientMgrSlot)); pos += sizeof(clientMgrSlot);
+    stub[pos++] = 0x48; stub[pos++] = 0x8B; stub[pos++] = 0x00;
+    stub[pos++] = 0x48; stub[pos++] = 0x85; stub[pos++] = 0xC0;
+    stub[pos++] = 0x74; const size_t jz1Pos = pos++;
+    stub[pos++] = 0x4C; stub[pos++] = 0x8B; stub[pos++] = 0xB8;
+    memcpy(stub + pos, &actorDisp, sizeof(actorDisp)); pos += sizeof(actorDisp);
+    stub[pos++] = 0x4D; stub[pos++] = 0x85; stub[pos++] = 0xFF;
+    stub[pos++] = 0x74; const size_t jz2Pos = pos++;
+    const uint8_t masks[16] = {
+        0x49, 0xBE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00,
+        0x41, 0xBD, 0xFF, 0x0F, 0x00, 0x00,
     };
-    memcpy(stub + reloadLen, userReload, sizeof(userReload));
-    const size_t stubBody = reloadLen + sizeof(userReload);
-    stub[stubBody] = 0xE9;                                                             // jmp OnRequestOpen+kOpenClientHalf
-    const int32_t back = static_cast<int32_t>((open + asop::kOpenClientHalf) - (stub + stubBody + 5));
-    memcpy(stub + stubBody + 1, &back, 4);
-    FlushInstructionCache(GetCurrentProcess(), stub, stubBody + 5);
+    memcpy(stub + pos, masks, sizeof(masks)); pos += sizeof(masks);
+    stub[pos] = 0xE9;
+    const int32_t back = static_cast<int32_t>((open + asop::kOpenClientHalf) - (stub + pos + 5));
+    memcpy(stub + pos + 1, &back, 4); pos += 5;
+    const size_t exitPos = pos;
+    stub[jz1Pos] = static_cast<uint8_t>(exitPos - (jz1Pos + 1));
+    stub[jz2Pos] = static_cast<uint8_t>(exitPos - (jz2Pos + 1));
+    stub[pos] = 0xE9;
+    const int32_t toExit = static_cast<int32_t>((open + asop::kOpenExit) - (stub + pos + 5));
+    memcpy(stub + pos + 1, &toExit, 4); pos += 5;
+    FlushInstructionCache(GetCurrentProcess(), stub, pos);
     uint8_t jmp[5] = { 0xE9 };
     const int32_t to = static_cast<int32_t>(stub - (open + asop::kOpenPatchSite + 5));
     memcpy(jmp + 1, &to, 4);
