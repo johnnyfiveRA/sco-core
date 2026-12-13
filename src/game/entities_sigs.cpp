@@ -94,7 +94,7 @@ SigResult ResolveCall(const Image& img, const SigResolveContext& ctx) {
 constexpr Check kDumpChecks[] = {
     { 0x03B, "48 8D 05",             "EntitySystemDump changed at +0x03b (the lambda)" },
     { 0x046, "E8",                   "EntitySystemDump changed at +0x046 (the ForEach call)" },
-    { 0x24D, "44 8B 86 28 01 00 00", "EntitySystemDump changed at +0x24d (the entity count)" },
+    { 0x24D, "44 8B 86 88 01 00 00", "EntitySystemDump changed at +0x24d (the entity count)" },
 };
 constexpr FnSpec kDump{ "48 8B 0D ?? ?? ?? ?? 48 8D 55 E7 48 89 45 F7 41 80 E0 01 48 8D 45 B7",
                         kDumpChecks, std::size(kDumpChecks), nullptr };
@@ -152,8 +152,8 @@ SigResult LabelFunction(const Image& img, const char* label, uint8_t r0, uint8_t
 // batch to every registered sink (the sink list at [es+0x30 .. es+0x38], sink->vtbl[1](sink, rdx)).
 constexpr Check kSpawnSinksChecks[] = {
     { 0x000, "4C 8B DC 49 89 5B 10 49 89 6B 18 49 89 73 20 57 48 81 EC 80 00 00 00", "CallOnSpawnSinks changed at +0x000" },
-    { 0x070, "48 8B 5F 30 33 C9 48 8B 7F 38",                                       "CallOnSpawnSinks' sink list changed (+0x070)" },
-    { 0x0F0, "48 8B 0B 48 8B D5 48 8B 01 FF 50 08",                                  "CallOnSpawnSinks' sink call changed (+0x0f0)" },
+    { 0x0A2, "48 8B 5F 40 48 8B 7F 48",                                             "CallOnSpawnSinks' sink list changed (+0x0a2)" },
+    { 0x120, "48 8B 0B 48 8B D5 48 8B 01 FF 50 08",                                  "CallOnSpawnSinks' sink call changed (+0x120)" },
 };
 
 SigResult ResolveSpawnSinks(const Image& img, const SigResolveContext&) {
@@ -169,15 +169,15 @@ SigResult ResolveSpawnSinks(const Image& img, const SigResolveContext&) {
 // void CEntitySystem::DeleteEntity(es* rcx, CEntityPtr* rdx): the entity is *rdx & 0xFFFFFFFFFFFF.
 // Both of its labels must lead to the same function.
 constexpr Check kDeleteChecks[] = {
-    { 0x000, "48 8B C4 48 89 58 10 48 89 70 20 57 41 54 41 55 41 56 41 57", "DeleteEntity changed at +0x000" },
-    { 0x026, "48 8B FA",                                                     "DeleteEntity changed at +0x026" },
-    { 0x0BB, "48 8B 1F 49 23 DC",                                            "DeleteEntity's handle mask changed (+0x0bb)" },
+    { 0x000, "48 8B C4 55 48 8D 68 A1 48 81 EC A0 00 00 00", "DeleteEntity changed at +0x000" },
+    { 0x017, "48 8B F2",                                     "DeleteEntity changed at +0x017" },
+    { 0x152, "48 8B 1E 49 23 DC",                            "DeleteEntity's handle mask changed (+0x152)" },
 };
 
 SigResult ResolveDeleteEntity(const Image& img, const SigResolveContext&) {
-    SigResult r = LabelFunction(img, "CEntitySystem::DeleteEntity", 0x4C, 0x8D, 0x05, 0x6C);
+    SigResult r = LabelFunction(img, "CEntitySystem::DeleteEntity", 0x4C, 0x8D, 0x05, 0x7B);
     if (r.state != SigState::Ok) return r;
-    const SigResult other = LabelFunction(img, "void __cdecl CEntitySystem::DeleteEntity(class CEntityPtr)", 0x48, 0x8D, 0x05, 0x16B);
+    const SigResult other = LabelFunction(img, "void __cdecl CEntitySystem::DeleteEntity(class CEntityPtr)", 0x48, 0x8D, 0x05, 0x1FA);
     if (other.state != SigState::Ok) return other;
     if (other.at != r.at) return SigFail("DeleteEntity's two labels lead to different functions");
     const char* why = nullptr;

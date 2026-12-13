@@ -248,7 +248,7 @@ SigResult ResolveVtbl(const Image& img, const SigResolveContext& ctx) {
 
 // ---- contracts.list ----------------------------------------------------------------------------
 
-constexpr StrFnSpec kQueryReply{ "DebugAcceptGeneratorContract QueryAvailableContracts Success", "48 89 4C 24 08 55 53 56 57 41 55", nullptr, 0 };
+constexpr StrFnSpec kQueryReply{ "DebugAcceptGeneratorContract QueryAvailableContracts Success", "48 89 4C 24 08 55 53 56 57 41 56", nullptr, 0 };
 
 // call get; mov rcx, rax; call field, with get = mov rax, [rip+X]; ret and field = mov rax, [rcx+imm8]; ret.
 SigResult ResolveMissionSystemSite(const Image& img, const SigResolveContext& ctx) {
@@ -346,9 +346,9 @@ constexpr RipSpec kShardStoreGet{ "contracts.shard_store_site", 7, 1, 5 };
 
 constexpr StrFnSpec kMissionServiceRequest{ "Mission service not accessible", "48 8B C4 55 41 57 48 8D A8", nullptr, 0 };
 constexpr InRangeSpec kUrnSite{ "contracts.mission_service_request", 0x600,
-                                "49 8B 57 18 88 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B D0 48 8D 8D ?? ?? ?? ?? E8", nullptr };
-constexpr RipSpec kUrnFromEntity{ "contracts.urn_site", 10, 1, 5 };
-constexpr RipSpec kAssignUrn{ "contracts.urn_site", 25, 1, 5 };
+                                "49 8B 57 18 48 8D 4D A0 E8 ?? ?? ?? ?? 48 8B D0 48 8D 8D ?? ?? ?? ?? E8", nullptr };
+constexpr RipSpec kUrnFromEntity{ "contracts.urn_site", 8, 1, 5 };
+constexpr RipSpec kAssignUrn{ "contracts.urn_site", 23, 1, 5 };
 constexpr InRangeSpec kStringInitSite{ "contracts.mission_service_request", 0x600, "C6 85 ?? ?? ?? ?? 05 44 88 A5 ?? ?? ?? ?? E8", nullptr };
 constexpr RipSpec kStringInit{ "contracts.string_init_site", 14, 1, 5 };
 
@@ -366,22 +366,26 @@ constexpr InRangeSpec kLogHandleSite{ "contracts.add_mission", 0x800,
 constexpr RipSpec kLogHandle{ "contracts.log_handle_site", 0x15, 1, 5 };
 constexpr RipSpec kMakePhaseHandler{ "contracts.log_handle_site", 0x20, 1, 5 };
 constexpr const char* kPhaseActivateSite =
-    "49 8B 8D 48 02 00 00 4C 8D 43 20 48 8D 44 24 30 44 88 64 24 28 4D 8D 48 10 48 89 44 24 20 48 8B D5 E8";
+    "49 8B 8D 70 02 00 00 4C 8D 43 20 48 8D 44 24 30 44 88 64 24 28 4D 8D 48 10 48 89 44 24 20 48 8B D6 E8";
 constexpr CallSpec kPhaseActivate{ "contracts.phase_activate_site", 33, "41 56 48 83 EC 30 41 83 79 04 01" };
-constexpr const char* kHaulingAssignSite = "38 42 68 0F 85 ?? ?? ?? ?? 48 8D 4D ?? E8 ?? ?? ?? ?? 48 85 FF 0F 84";
+constexpr const char* kHaulingAssignSite = "41 38 B5 08 01 00 00 0F 85 ?? ?? ?? ?? 41 8B 85 A0 00 00 00 3B D0 74 52";
 constexpr CallSpec kHaulingAssign{ "contracts.hauling_assign_site", 13, "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 E8" };
 constexpr const char* kHaulingAssign200 = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B FA 48 8B D9 E8";
 SigResult ResolveHaulingAssign(const Image& img, const SigResolveContext& ctx) {
     const auto* from = ctx.Sig(kHaulingAssign.from);
     if (!from) return SigFail("source row missing");
+    if (BytesMatch(from, "41 38 B5 08 01 00 00 0F 85")) {
+        const auto* inlined = TextOffset(img, from, kHaulingAssign.off, 1);
+        return inlined ? SigOk(inlined) : SigFail("inlined assign outside .text");
+    }
     const auto* target = CallAt(img, TextOffset(img, from, kHaulingAssign.off, 5));
     if (!target) return SigFail("no call at the expected offset");
     if (!Matches(img, target, kHaulingAssign.prologue) && !Matches(img, target, kHaulingAssign200))
         return SigFail("callee prologue changed at +0x000");
     return SigOk(target);
 }
-constexpr InRangeSpec kCopyDetailsSite{ "contracts.add_mission", 0x400, "48 8B D6 48 8D 4C 24 ?? 48 89 44 24 ?? C5 F8 11 44 24 ?? E8", nullptr };
-constexpr CallSpec kCopyDetails{ "contracts.copy_details_site", 19, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56" };
+constexpr InRangeSpec kCopyDetailsSite{ "contracts.add_mission", 0x400, "48 8D 4C 24 ?? 48 89 44 24 ?? C5 F8 11 44 24 ?? E8", nullptr };
+constexpr CallSpec kCopyDetails{ "contracts.copy_details_site", 16, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56" };
 
 // Every call to AddMission followed within 0x20 bytes by a call with lea r64, [r64+0x80] between
 // the two: the second call's target, the same for all kAddPlayerSites of them.
@@ -427,25 +431,25 @@ constexpr StrFnSpec kIsObjectiveHidden{
     "bool __cdecl CSCPlayerMissionLog::IsObjectiveHidden(const struct CryGUID &,const class CryStringT<char> &,bool,bool) const",
     "48 8B C4 44 88 48 20 48 89 48 08 55 53 56 41 57", nullptr, 0 };
 constexpr StrFnSpec kWarehouseQueue{ "void __cdecl CMissionWarehouseOrderHandler::ProcessQueue(void)", "48 8B C4 55 41 54 48 8D A8", nullptr, 0 };
-constexpr StrFnSpec kCreateLogEntry{ "CMissionEntity::CreateMissionLogEntry", "48 8B C4 44 88 40 18 48 89 50 10 48 89 48 08 55 53 41 54", nullptr, 0 };
+constexpr StrFnSpec kCreateLogEntry{ "CMissionEntity::CreateMissionLogEntry", "48 8B C4 44 88 40 18 48 89 50 10 53 41 55", nullptr, 0 };
 
 // ---- contracts.mission_modules -----------------------------------------------------------------
 
 constexpr StrFnSpec kModuleInitialize{ "void __cdecl CSubsumptionMissionComponent::Initialize(void)", "48 89 4C 24 08 55 53 56 57", nullptr, 0 };
 constexpr Check kStartMissionChecks[] = {
-    { 0x111, "49 8D 97 50 01 00 00",    "layout changed at +0x111 (lea rdx, [r15+0x150]: the module's mission id)" },
-    { 0x769, "41 83 BF 30 01 00 00 01", "layout changed at +0x769 (cmp dword [r15+0x130], 1: the module's state)" },
+    { 0x127, "49 8D 97 60 01 00 00",    "layout changed at +0x127 (lea rdx, [r15+0x160]: the module's mission id)" },
+    { 0x77F, "41 83 BF 40 01 00 00 01", "layout changed at +0x77f (cmp dword [r15+0x140], 1: the module's state)" },
 };
-constexpr StrFnSpec kModuleStartMission{ "CSubsumptionMissionComponent::StartMission", "48 8B C4 48 89 48 08 55 48 8D A8",
+constexpr StrFnSpec kModuleStartMission{ "CSubsumptionMissionComponent::StartMission", "48 89 4C 24 08 55 41 54 41 56 41 57",
                                          kStartMissionChecks, std::size(kStartMissionChecks) };
 constexpr StrFnSpec kModuleAuthority{ "HandleAuthorityChangeEvent", "48 8B C4 48 89 50 10 48 89 48 08 55", nullptr, 0 };
 constexpr Check kEntryAnswerChecks[] = {
-    { 0x34E, "8B 82 30 01 00 00", "layout changed at +0x34e (mov eax, [rdx+0x130]: the module's state)" },
+    { 0x34E, "8B 82 40 01 00 00", "layout changed at +0x34e (mov eax, [rdx+0x140]: the module's state)" },
 };
 constexpr StrFnSpec kModuleEntryAnswer{ "Aborting subsumption mission module $$($$)",
                                         "40 55 53 56 41 56 48 8D AC 24 58 FF FF FF 48 81 EC A8 01 00 00",
                                         kEntryAnswerChecks, std::size(kEntryAnswerChecks) };
-constexpr StrFnSpec kToPlayerLogs{ "AddActiveObjectiveToPlayerLogs", "40 55 53 56 57 48 8D 6C 24 C1", nullptr, 0 };
+constexpr StrFnSpec kToPlayerLogs{ "AddActiveObjectiveToPlayerLogs", "48 8B C4 55 53 56 57 41 56 48 8D 68 A8", nullptr, 0 };
 constexpr StrFnSpec kCreateObjective{ "$$[$$] - Created: $$[$$], parent id=$$, flags=$$", "44 88 4C 24 20 55 56 41 55", nullptr, 0 };
 constexpr const char* kLocId = "48 89 5C 24 10 56 48 83 EC 20 C7 01 00 00 00 00 48 8B DA 48 8B F1 48 85 D2 0F 84 ?? ?? ?? ?? 80 3A 00 0F 84";
 
@@ -459,9 +463,9 @@ constexpr VtblFnSpec kEntityRemovePlayer{ "contracts.mission_entity_vtbl", kEnti
 constexpr StrFnSpec kEndHauling{ "CMissionServiceOffline::RequestEndHaulingObjectiveAndPhase is not implemented yet", nullptr, nullptr, 0 };
 constexpr VtblSpec kServiceVtbl{ "contracts.offline_end_hauling", kServiceEndHaulingSlot };
 constexpr VtblFnSpec kLeaveMission{ "contracts.offline_service_vtbl", kServiceLeaveMissionSlot,
-                                    "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 4C 89 74 24 20 55 48 8D 6C 24" };
+                                    "48 89 5C 24 18 55 56 57 41 56 41 57 48 8D 6C 24 D1" };
 constexpr VtblFnSpec kEndPhase{ "contracts.offline_service_vtbl", kServiceEndPhaseSlot,
-                                "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 4C 89 74 24 20 55 48 8D 6C 24 C1 48 81 EC D0 00 00 00" };
+                                "48 89 5C 24 18 55 56 57 41 56 41 57 48 8D 6C 24 E9 48 81 EC E0 00 00 00" };
 
 // ---- contracts.rewards, contracts.shop_payments, contracts.steps -------------------------------
 
@@ -475,13 +479,13 @@ SigResult ResolveSendRewardsAuthority(const Image& img, const SigResolveContext&
 }
 
 constexpr FnOfSpec kFindEntry{
-    "48 8D 83 40 04 00 00 EB 0C 48 8D 8B 20 04 00 00 E8 ?? ?? ?? ?? 48 8B 08 48 8B 50 08 48 3B CA 74 25 4C 8B 07 "
-    "66 0F 1F 44 00 00 4C 39 41 08 75 0A 48 8B 47 08 48 39 41 10 74 1E 48 81 C1 50 02 00 00",
+    "48 8D 83 80 04 00 00 EB 0C 48 8D 8B 60 04 00 00 E8 ?? ?? ?? ?? 48 8B 08 48 8B 50 08 48 3B CA 74 25 4C 8B 07 "
+    "66 0F 1F 44 00 00 4C 39 41 08 75 0A 48 8B 47 08 48 39 41 10 74 1E 48 81 C1 78 02 00 00",
     "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B D9 48 8B FA" };
-constexpr FnOfSpec kFindEntryAny{ "B9 28 04 00 00 41 B8 40 04 00 00 44 0F 44 C1 49 8B 04 38 49 8B 54 38 08",
+constexpr FnOfSpec kFindEntryAny{ "B9 68 04 00 00 41 B8 80 04 00 00 44 0F 44 C1 49 8B 04 38 49 8B 54 38 08",
                                   "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9" };
 constexpr StrFnSpec kTotalReward{ "int __cdecl CMissionLogEntry::GetTotalReward(void) const",
-                                  "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 60", nullptr, 0 };
+                                  "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 60", nullptr, 0 };
 constexpr StrFnSpec kUpdateBalance{ "CWallet::UpdateCurrencyBalanceValue", "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 C0", nullptr, 0 };
 constexpr StrFnSpec kAsyncUpdateBalance{ "CWallet::AsyncUpdateCurrencyBalance",
                                          "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 81 EC C0 00 00 00", nullptr, 0 };
@@ -497,7 +501,7 @@ constexpr StrFnSpec kHelperSpawned{ "Succeeded to spawn delivery mission helper.
 // ---- contracts.stream_radius -------------------------------------------------------------------
 
 constexpr const char* kMissionSettings =
-    "48 8B 05 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? C5 FA 10 88 74 01 00 00 48 8B 01 C5 F2 5A C9 48 FF A0 20 03 00 00";
+    "48 8B 05 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? C5 FA 10 88 80 01 00 00 48 8B 01 C5 F2 5A C9 48 FF A0 38 03 00 00";
 
 SigResult ResolveMissionSettings(const Image& img, const SigResolveContext&) {
     if (!Mapped(img, img.text)) return SigFail("text range outside image");
@@ -536,7 +540,7 @@ constexpr const char* kPendingToObjective =
     "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 48 8D 51 08 48 8B CF E8 ?? ?? ?? ?? 48 8D 53 10 48 8D 4F 08 E8 ?? ?? ?? ?? "
     "C5 F8 10 43 18 C5 F8 11 47 10 8B 43 2C 48 8B CB 89 47 38 8B 43 28 89";
 constexpr const char* kActivateToken =
-    "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC C0 00 00 00 4D 8B E0 48 8B F2 48 8B D9 E8";
+    "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC E0 00 00 00 4D 8B E0 48 8B F2 48 8B D9 E8";
 
 // ---- capabilities ------------------------------------------------------------------------------
 

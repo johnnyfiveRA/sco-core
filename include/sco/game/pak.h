@@ -41,7 +41,7 @@
 namespace sco::game::pak {
 
 // ICryPak vtable byte offsets. kOpenSlot is pinned by pak.crypak, the others by pak.slots.
-constexpr size_t kOpenSlot = 0x148, kReadSlot = 0x160, kSeekSlot = 0x1D0, kCloseSlot = 0x1E0;
+constexpr size_t kOpenSlot = 0x150, kReadSlot = 0x168, kSeekSlot = 0x1D8, kCloseSlot = 0x1E8;
 
 // The engine's functions (x86-64: one calling convention). `tag` is the engine's debug tag:
 // a pointer to a pointer to a function-name string.

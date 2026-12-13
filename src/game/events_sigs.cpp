@@ -30,9 +30,9 @@ const uint8_t* LocalRip(const Image& img, const uint8_t* p, size_t off, size_t d
 
 // ---- actor status: health and state (B4) -------------------------------------------------------
 
-// mov rax,[rcx+208h]; add rax,74A0h; ret: actor -> CSCActorStatus.
-constexpr const char* kAccessor = "48 8B 81 08 02 00 00 48 05 A0 74 00 00 C3";
-static_assert(kActorStatusObject == 0x208 && kActorStatus == 0x74A0, "kAccessor pins these offsets");
+// mov rax,[rcx+238h]; add rax,7660h; ret: actor -> CSCActorStatus.
+constexpr const char* kAccessor = "48 8B 81 38 02 00 00 48 05 60 76 00 00 C3";
+static_assert(kActorStatusObject == 0x238 && kActorStatus == 0x7660, "kAccessor pins these offsets");
 static_assert(kStatHealthPool == 0x0B && kStatStun == 6, "the health site's mov edx, imm pins these");
 static_assert(kStatusPredicateSlot == 0x60, "the state site's mov rdx,[rcx+60h] pins this");
 
@@ -46,7 +46,7 @@ const char* HealthExtra(const Image& img, const uint8_t* at, const SigResolveCon
     if (!LocalTextAt(img, at, 0, 5)) return "status accessor call outside .text";
     const uint8_t* accessor = LocalRip(img, at, 0, 1, 5);
     if (!LocalTextAt(img, accessor, 0, 14)) return "status accessor outside .text";
-    if (!BytesMatch(accessor, kAccessor)) return "the status accessor changed (actor+0x208, +0x74a0)";
+    if (!BytesMatch(accessor, kAccessor)) return "the status accessor changed (actor+0x238, +0x7660)";
     if (!LocalTextAt(img, at, 0x1D, 5)) return "second status accessor call outside .text";
     if (!LocalRip(img, at, 0x1D, 1, 5)) return "second status accessor target outside the image";
     if (!CallTargetsEqual(img, at, 0, 0x1D)) return "the two status accessor calls reach different functions";
@@ -71,7 +71,7 @@ const char* StateExtra(const Image& img, const uint8_t* at, const SigResolveCont
     if (!LocalTextAt(img, at, 0, 5)) return "status accessor call outside .text";
     const uint8_t* accessor = LocalRip(img, at, 0, 1, 5);
     if (!LocalTextAt(img, accessor, 0, 14)) return "status accessor outside .text";
-    if (!BytesMatch(accessor, kAccessor)) return "the status accessor changed (actor+0x208, +0x74a0)";
+    if (!BytesMatch(accessor, kAccessor)) return "the status accessor changed (actor+0x238, +0x7660)";
     return nullptr;
 }
 
@@ -146,7 +146,7 @@ const char* SpawnExtra(const Image& img, const uint8_t* at, const SigResolveCont
 }
 
 constexpr Check kSpawnChecks[] = {
-    { 0x2C, "FF 90 A8 07 00 00", "entity slot 0x7a8 call changed (+0x2c)" },
+    { 0x2C, "FF 90 C8 07 00 00", "entity slot 0x7c8 call changed (+0x2c)" },
     { 0x60, "48 8D 05",          "the label load changed (+0x60)" },
 };
 constexpr rows::FnSpec kPlayerSpawn = {
@@ -162,11 +162,11 @@ SigResult ResolvePlayerDeath(const Image& img, const SigResolveContext&) {
                                 0x48, 0x8D, 0x05, &lea);
     if (r.state != SigState::Ok) return r;
     const uint8_t* f = r.at;
-    if (lea != LocalTextAt(img, f, 0x414, 7)) return SigFail("the label isn't loaded at +0x414");
+    if (lea != LocalTextAt(img, f, 0x42F, 7)) return SigFail("the label isn't loaded at +0x42f");
     constexpr Check checks[] = {
-        {0, "4C 89 44 24 18 48 89 54 24 10 55 53 57 41 54 41 55 41 57", "prologue changed at +0x000"},
-        {0x22, "48 8B DA 4C 8B F9", "argument saves changed at +0x022"},
-        {0x69, "4D 8B 47 08", "the actor's entity handle load changed at +0x069"},
+        {0, "4C 89 44 24 18 48 89 54 24 10 55 53 57 41 54 41 55 41 56", "prologue changed at +0x000"},
+        {0x22, "48 8B DA 4C 8B F1", "argument saves changed at +0x022"},
+        {0x69, "4D 8B 46 08", "the actor's entity handle load changed at +0x069"},
     };
     for (const auto& c : checks) {
         const uint8_t* p = LocalTextAt(img, f, c.off, rows::PatternBytes(c.bytes));

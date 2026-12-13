@@ -94,7 +94,7 @@ SigResult ResolveStatArray(const Image& img, const SigResolveContext& ctx) {
 
 constexpr const char* kAdjustLabel = "CSCActorStatus::AdjustStatValue";
 constexpr const char* kAdjustPrologue =
-    "4C 89 4C 24 20 55 41 54 41 56 48 8D AC 24 ?? ?? ?? ?? B8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 2B E0 4C 63 E2 4C 8B F1";
+    "4C 89 4C 24 20 55 41 55 41 56 48 8D AC 24 ?? ?? ?? ?? B8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 2B E0 4C 63 EA 4C 8B F1";
 
 SigResult ResolveAdjustStat(const Image& img, const SigResolveContext&) {
     if (!Code(img, img.text.base, img.text.size)) return SigFail("invalid .text range");
@@ -121,10 +121,10 @@ SigResult ResolveAdjustStat(const Image& img, const SigResolveContext&) {
 }
 
 constexpr const char* kAuthorityGate =
-    "49 8B 86 F8 01 00 00 49 BD FF FF FF FF FF FF 00 00 48 8B 48 08 49 23 CD 48 8B 01 FF 90 A8 07 00 00 84 C0 75 ?? "
-    "48 8B 87 90 00 00 00 80 78 2A 00 0F 84";
-static_assert(actor_stats::kStatusEntity == 0x1F8 && actor_stats::kEntityHasAuthority == 0x7A8, "kAuthorityGate pins these");
-static_assert(actor_stats::kRecordDef == 0x90 && actor_stats::kDefLocalChange == 0x2A, "kAuthorityGate pins these");
+    "49 8B 86 08 02 00 00 49 BC FF FF FF FF FF FF 00 00 48 8B 48 08 49 23 CC 48 8B 01 FF 90 C8 07 00 00 84 C0 75 ?? "
+    "48 8B 87 A0 00 00 00 80 78 2A 00 0F 84";
+static_assert(actor_stats::kStatusEntity == 0x208 && actor_stats::kEntityHasAuthority == 0x7C8, "kAuthorityGate pins these");
+static_assert(actor_stats::kRecordDef == 0xA0 && actor_stats::kDefLocalChange == 0x2A, "kAuthorityGate pins these");
 
 SigResult ResolveStatAuthority(const Image& img, const SigResolveContext& ctx) {
     if (!Code(img, img.text.base, img.text.size)) return SigFail("invalid .text range");

@@ -27,12 +27,12 @@ struct Capability {
 const Capability* Capabilities(size_t& count);
 
 // ---- patches.cpp --------------------------------------------------------------------------------
-// offline.is_online_store: the one `mov [rax+0x60E], r12b` (44 88 A0 0E 06 00 00), the IsOnline
+// offline.is_online_store: the one `mov [rax+0x606], r12b` (44 88 A0 06 06 00 00), the IsOnline
 //   store; the pattern pins the field offset 0x60E. sc-offline overwrites it with a 0 store.
 // offline.handshake_gate.1 .. .<kHandshakeSites>: every `cmp [rip+flag], r8b-r15b; je` (44 38 ModRM
 //   with mod/rm = rip, 0F 84 at +7) followed within +13..+25 by `lea rdx, "sessionGuid"`, in address
 //   order. All of them compare the same flag. The je sc-offline nops (6 bytes) is at +kHandshakeJe.
-constexpr int    kHandshakeSites = 4;
+constexpr int    kHandshakeSites = 2;
 constexpr size_t kHandshakeJe    = 7;
 // offline.is_online_flag: the flag those gates compare (RIP target of handshake_gate.1). The
 //   persisted-shard byte the ASOP gate rows check is the next byte (+1).
@@ -53,7 +53,7 @@ constexpr int kOfflineDbSites = 2;
 // offline.asop_gate_validation: the unique `cmp byte [rip+X], 0; jne` pattern reading that byte,
 //   whose `lea r9` at +27 loads "Can only perform ASOP operations in the PU."; sc-offline makes
 //   its jne at +kAsopGateValidationJne a jmp.
-constexpr size_t kAsopGateOpenJne       = 14;
+constexpr size_t kAsopGateOpenJne       = 12;
 constexpr size_t kAsopGateValidationJne = 7;
 // offline.restricted_area_impound: the unique impound function pattern whose `lea r9` at +0x59
 //   loads the "... impounded (or destroyed) by restricted area ..." format and `lea r8` at +0x79
@@ -67,10 +67,10 @@ constexpr size_t kAsopGateValidationJne = 7;
 //   slot 0x70 (social API) and within 0x50 by slot 0xB0 (same group), in address order; all load
 //   the same global. sc-offline repoints the rel32 at +3 to its stand-in.
 // offline.services_env: that global (RIP target of social_group.1).
-constexpr int    kSocialGroupSites = 23;   // 4.10.196.36804
+constexpr int    kSocialGroupSites = 24;   // 5.0 PTU
 constexpr size_t kEnvServicesSlot  = 0x18; // env -> services (checked by the scan)
-constexpr size_t kSocialApiSlot    = 0x70; // services -> social API (checked by the scan)
-constexpr size_t kSameGroupSlot    = 0xB0; // social API -> same group (checked by the scan)
+constexpr size_t kSocialApiSlot    = 0xA0; // services -> social API (checked by the scan)
+constexpr size_t kSameGroupSlot    = 0xB8; // social API -> same group (checked by the scan)
 // offline.service_stream.presence / .analytics / .trace, .echo.1 / .echo.2: the functions (.pdata
 //   start within 0x200 before the reference, prologue 48 89 5C 24 18 55 56 57 41 56 41 57) that
 //   reference the "CAsyncClient<...::<Service>>::CreateClientStream::<lambda_3>" name, one per

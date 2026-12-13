@@ -27,22 +27,21 @@ namespace {
 
 
 constexpr const char* kGetItemPorts =
-    "48 89 6C 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 4C 8B 91 88 00 00 00 45 33 ED 48 8B 81 90 00 00 00 45 0F B6 F9 49 2B C2 4D 8B";
+    "48 89 6C 24 20 56 57 41 54 41 55 41 57 48 83 EC 20 4C 8B 91 98 00 00 00 45 33 ED 48 8B 81 A0 00 00 00 45 0F B6 F9 49 2B C2";
 constexpr const char* kPortIsValid =
-    "48 89 5C 24 18 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B F9 48 89 44 24 40 48 8D 99 40 04 00 00 E8 ?? ?? ?? ?? 8B 50 18 39 53 08 75";
+    "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B F1 48 89 44 24 40 48 8D 99 F0 04 00 00 E8 ?? ?? ?? ?? 8B 78 18";
 constexpr const char* kPortItemHandle =
-    "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B FA 48 89 44 24 40 48 8D 99 40 04 00 00 48 8B F1 E8 ?? ?? ??";
+    "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B FA 48 89 44 24 40 48 8D 99 F0 04 00 00 48 8B E9 E8";
 constexpr const char* kHandleValid =
-    "48 89 5C 24 08 57 48 83 EC 20 4C 8B 09 48 8B F9 4D 85 C9 0F 84 ?? ?? ?? ?? 4D 8B D1 48 B8 FF FF FF FF FF FF 00 00 4C 23 D0 49 C1 E9";
+    "48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 48 8B 39 4C 8B F1 48 85 FF 0F 84 ?? ?? ?? ?? 48 89 5C 24 30 48 B8 FF FF FF FF FF FF 00 00";
 constexpr const char* kUnequipItem =
-    "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC D8 00 00 00 4C 8B 72 58 4C 8D 81 48 01 00 00 4C 8B E2 4C 8B CA 48 8D";
+    "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC C0 00 00 00 48 83 7A 58 00 4C 8B EA 4C 8B F9 75 0C 48 8D 0D";
 
 // The three sibling port accessors (each takes the port's lock, then asks the attached entity for
-// one component by label). 96 bytes, rel32 operands wild.
+// one component by label). rel32 operands wild.
 constexpr const char* kPortAccessor =
-    "40 53 57 48 83 EC 38 48 8D 05 ?? ?? ?? ?? 48 8B F9 48 89 44 24 50 48 8D 99 40 04 00 00 E8 ?? ?? ?? ?? 8B 50 18 39 53 08 75 05 "
-    "FE 43 0C EB 2D BA 01 00 00 00 F0 48 0F C1 13 48 FF C2 48 0F BA E2 15 73 19 4C 8D 0D ?? ?? ?? ?? C6 44 24 20 01 4C 8D 44 24 50 "
-    "48 8B CB E8 ?? ?? ?? ?? 48 8B 87 50";
+    "40 53 56 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B F1 48 89 44 24 50 48 8D 99 F0 04 00 00 E8 ?? ?? ?? ?? 8B 78 18 83 FF FF 75 0C "
+    "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 39 7B 18";
 constexpr size_t kAccessorScan = 0x100;   // how far into an accessor its label load is looked for
 
 bool InImage(const Image& img, const uint8_t* p, size_t n) {
@@ -98,7 +97,7 @@ SigResult ResolvePortGetContainer(const Image& img, const SigResolveContext&) { 
 // Inside the UnequipItem implementation: the registration of the container's component type id.
 //   mov ecx,0FFFFh; mov rax,[rbx]; mov rdi,[rax+390h]
 //   movzx eax, word ptr [cache]; cmp ax,cx; jne ..; mov rcx,[resolver]; lea r8,[label]
-constexpr size_t kUnequipTypeCode = 0x2E0;
+constexpr size_t kUnequipTypeCode = 0x2FE;
 constexpr const char* kTypeCode =
     "B9 FF FF 00 00 48 8B 03 48 8B B8 90 03 00 00 0F B7 05 ?? ?? ?? ?? 66 3B C1 75 ?? 48 8B 0D ?? ?? ?? ?? 4C 8D 05 ?? ?? ?? ??";
 constexpr size_t kTypeCodeBytes = 0x29;
@@ -122,11 +121,11 @@ SigResult ResolveContainerTypeId(const Image& img, const SigResolveContext& ctx)
 // The item type id -> name function: cmp ecx,0C0h; ja <undefined>; movsxd rax,ecx; lea r8,[image base];
 // mov ecx,[r8+rax*4+table]; add rcx,r8; jmp rcx; every case lea rax,[name]; ret.
 constexpr const char* kNameSwitch =
-    "81 F9 C0 00 00 00 0F 87 ?? ?? ?? ?? 48 63 C1 4C 8D 05 ?? ?? ?? ?? 41 8B 8C 80 ?? ?? ?? ?? 49 03 C8 FF E1";
+    "81 F9 C3 00 00 00 0F 87 ?? ?? ?? ?? 48 63 C1 4C 8D 05 ?? ?? ?? ?? 41 8B 8C 80 ?? ?? ?? ?? 49 03 C8 FF E1";
 constexpr size_t kBaseLea = 0x0F;
 constexpr size_t kTableDisp = 0x1A;
 constexpr const char* kNameCase = "48 8D 05 ?? ?? ?? ?? C3";
-constexpr uint32_t kNameBound = 0xC1;   // ids 0..0C0h
+constexpr uint32_t kNameBound = 0xC4;   // ids 0..0C3h
 
 SigResult ResolveItemTypeNames(const Image& img, const SigResolveContext&) {
     if (!Code(img, img.text.base, img.text.size)) return SigFail("invalid .text range");

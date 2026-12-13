@@ -55,10 +55,10 @@ SigResult ResolveFlyMode(const Image& img, const SigResolveContext&) {
         const uint8_t* req = FeatureRip(img, wrappers[i], 0, 0xE, 0x12);
         if (!req) { outside = true; continue; }
         if (!rows::InText(img, req, 1)) { outside = true; continue; }
-        const uint8_t* lea = FeatureTextAt(img, req, 0xAE, 7);
+        const uint8_t* lea = FeatureTextAt(img, req, 0x9E, 7);
         if (!lea) { truncated = true; continue; }
         if (!BytesMatch(lea, "48 8D 05")) continue;
-        const uint8_t* loaded = FeatureRip(img, req, 0xAE, 3, 7);
+        const uint8_t* loaded = FeatureRip(img, req, 0x9E, 3, 7);
         if (!loaded) { outside = true; continue; }
         if (loaded == label) { found = wrappers[i]; ++hits; }
     }
@@ -131,8 +131,8 @@ SigResult ResolveSendEffectTag(const Image& img, const SigResolveContext&) {
 
 constexpr const char* kServicesLoad = "48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 18 48 8B 08";
 constexpr const char* kReputationForms[] = {
-    "48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 18 48 8B 08 48 8B 51 58 48 8B C8 FF D2",
-    "48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 18 48 8B 08 4C 8B 41 58 48 8B C8 41 FF D0",
+    "48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 18 48 8B 08 48 8B 91 88 00 00 00 48 8B C8 FF D2",
+    "48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 18 48 8B 08 4C 8B 81 88 00 00 00 48 8B C8 41 FF D0",
 };
 
 SigResult ResolveReputationServices(const Image& img, const SigResolveContext&) {

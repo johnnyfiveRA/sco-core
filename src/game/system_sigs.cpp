@@ -23,7 +23,7 @@ SigResult ResolveQuit(const Image& img, const SigResolveContext&) {
     if (!fmt) return { SigState::Missing, nullptr, 0, nullptr };
     uint8_t* lea = FindRipLea(img.text, 0x4C, 0x8D, 0x0D, fmt);
     if (!lea) return SigFail("CSystem::Quit log line isn't referenced");
-    const uint8_t* f = rows::TextAt(img, lea, -0xA3, 1);
+    const uint8_t* f = rows::TextAt(img, lea, -0xB6, 1);
     if (!f) return SigFail("Quit function starts outside .text");
     static const struct { size_t off; const char* bytes; const char* why; } kChecks[] = {
         { 0x000, "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20", "layout changed at +0x000" },
@@ -32,16 +32,16 @@ SigResult ResolveQuit(const Image& img, const SigResolveContext&) {
         { 0x020, "48 81 EC 00 02 00 00",                         "layout changed at +0x020" },
         { 0x027, "45 8B F8 48 8B F2 4C 8B F1",                   "layout changed at +0x027" },
         { 0x035, "41 83 F8 4E",                                  "layout changed at +0x035" },
-        { 0x0BB, "4C 8D 05 ?? ?? ?? ??",                         "layout changed at +0x0bb" },
-        { 0x0DD, "E8 ?? ?? ?? ??",                               "layout changed at +0x0dd" },
-        { 0x176, "4C 8D 0D ?? ?? ?? ??",                         "layout changed at +0x176" },
+        { 0x0CE, "4C 8D 05 ?? ?? ?? ??",                         "layout changed at +0x0ce" },
+        { 0x0F0, "E8 ?? ?? ?? ??",                               "layout changed at +0x0f0" },
+        { 0x189, "4C 8D 0D ?? ?? ?? ??",                         "layout changed at +0x189" },
     };
     for (const auto& c : kChecks) {
         const uint8_t* p = rows::TextAt(img, f, c.off, rows::PatternBytes(c.bytes));
         if (!p) return SigFail("Quit function check outside .text");
         if (!BytesMatch(p, c.bytes)) return SigFail(c.why);
     }
-    if (rows::CheckedRip(img, rows::TextAt(img, f, 0x176, 7), 3, 7) != fmt) return SigFail("second Quit log line not at +0x176");
+    if (rows::CheckedRip(img, rows::TextAt(img, f, 0x189, 7), 3, 7) != fmt) return SigFail("second Quit log line not at +0x189");
     return SigOk(f);
 }
 

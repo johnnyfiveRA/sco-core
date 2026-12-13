@@ -15,8 +15,8 @@ namespace sco::game {
 namespace {
 
 constexpr char kDcbSmaller[] = "DCB file is smaller than expected";
-constexpr char kLoaderPrologue[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 54 41 55 41 56 41 57";
-constexpr char kCryPakLoad[] = "48 8B 0D ?? ?? ?? ?? 4C 8D 05 ?? ?? ?? ?? 48 8B 55 ?? 45 33 C9 48 8B 01 FF 90 48 01 00 00";
+constexpr char kLoaderPrologue[] = "48 8B C4 48 89 48 08 55 53 48 8D A8 B8 FE FF FF 48 81 EC 38 02 00 00";
+constexpr char kCryPakLoad[] = "48 8B 0D ?? ?? ?? ?? 4C 8D 05 ?? ?? ?? ?? 48 8B 55 ?? 45 33 C9 48 8B 01 FF 90 50 01 00 00";
 constexpr size_t kCryPakLoadBytes = 30;
 constexpr size_t kCryPakWindow = 0x400;    // the CryPak load is in the loader's first 0x400 bytes
 constexpr size_t kSlotWindow = 0x2400;     // the slot calls are in its first 0x2400 bytes

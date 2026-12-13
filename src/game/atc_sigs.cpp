@@ -18,7 +18,7 @@ using rows::ResolveFn;
 // ---- store (rc3, rc19) -------------------------------------------------------------------------
 
 constexpr FnSpec kStoreVehicle{
-    "44 89 4C 24 20 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 A8 FC FF FF", nullptr, 0, nullptr };
+    "44 89 4C 24 20 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 B8 FB FF FF", nullptr, 0, nullptr };
 
 constexpr Check kStoreLambdaChecks[] = {
     { 0x012, "4C 8B 02",    "layout changed at +0x012" },   // mov r8, [rdx]: the token
@@ -31,13 +31,13 @@ constexpr FnSpec kStoreLambda{ "40 55 41 54 41 55 48 8D 6C 24 90 48 81 EC 70 01 
 
 constexpr FnSpec kProcessRequest{ "48 8B C4 48 89 48 08 55 53 57 41 55 48 8D A8 88 FE FF FF", nullptr, 0, nullptr };
 constexpr FnSpec kQueueSpawnShip{
-    "4C 89 44 24 18 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 B8 FE FF FF", nullptr, 0, nullptr };
+    "4C 89 44 24 18 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 A8 FE FF FF", nullptr, 0, nullptr };
 constexpr FnSpec kRequestCancel{
-    "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 50 48 8B F1 48 8B FA", nullptr, 0, nullptr };
+    "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 50 48 8B E9 48 8B DA B9 10 00 00 00 E8 ?? ?? ?? ?? 45 33 E4 48 85 C0 74 0E 48 89 28 48 89 58 08", nullptr, 0, nullptr };
 constexpr Check kSpawnCancelledChecks[] = {
-    { 0x01C, "4C 8B E9 48 8B F2", "layout changed at +0x01c" },   // mov r13, rcx; mov rsi, rdx
+    { 0x020, "4C 8B E9 48 8B F2", "layout changed at +0x020" },   // mov r13, rcx; mov rsi, rdx
 };
-constexpr FnSpec kSpawnCancelled{ "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 18 FF FF FF 48 81 EC F8 01 00 00",
+constexpr FnSpec kSpawnCancelled{ "48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 18 FF FF FF 48 81 EC F8 01 00 00 4C 8B E9 48 8B F2 48 8B 0D ?? ?? ?? ?? 4C 8B C2 48 8D 95 48 01 00 00 48 8B 01 FF 90 28 01 00 00",
                                   kSpawnCancelledChecks, std::size(kSpawnCancelledChecks), nullptr };
 
 // ---- tokens (rc20, rc22) -----------------------------------------------------------------------
@@ -66,14 +66,14 @@ SigResult ResolveClearToken(const Image& img, const SigResolveContext& ctx) {
 constexpr FnSpec kRequestTakingOff{
     "48 8B C4 48 89 48 08 55 48 8D A8 08 FE FF FF 48 81 EC F0 02 00 00 48 89 58 F0", nullptr, 0, nullptr };
 constexpr FnSpec kRmRequestPermission{
-    "40 55 53 56 57 41 55 41 56 41 57 48 8D AC 24 10 FF FF FF 48 81 EC F0 01 00 00 48 8D 05 ?? ?? ?? ??", nullptr, 0, nullptr };
+    "40 55 53 56 57 41 56 41 57 48 8D 6C 24 C8 48 81 EC 38 01 00 00 80 3A 01 48 8B F2 4C", nullptr, 0, nullptr };
 constexpr FnSpec kOnPermissionRequested{
-    "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8D 3D ?? ?? ?? ??",
+    "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 48 8D 1D ?? ?? ?? ?? 45 0F B6 E8",
     nullptr, 0, nullptr };
 constexpr FnSpec kNotifyPlayer{
-    "40 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 50 FF FF FF 48 81 EC C0 01 00 00", nullptr, 0, nullptr };
+    "48 89 5C 24 08 48 89 74 24 10 55 57 41 56 48 8D AC 24 50 FF FF FF 48 81 EC B0 01 00", nullptr, 0, nullptr };
 constexpr FnSpec kRmMulticastNotifyPlayer{
-    "48 89 5C 24 10 4C 89 4C 24 20 4C 89 44 24 18 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E0 48 81 EC 20 01 00 00 4C 8B E9",
+    "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 4C 89 4C 24 20 55 41 54 41 55 41 56 41 57 48 8D 6C 24 E0 48 81 EC 20 01 00 00 4C 8B E9",
     nullptr, 0, nullptr };
 
 }  // namespace

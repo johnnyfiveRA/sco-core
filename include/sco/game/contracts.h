@@ -100,8 +100,8 @@ constexpr int kAddPlayerSites = 2;
 // .objective_to_player_logs, .create_objective: string functions. module_start_mission also checks
 //   lea rdx, [r15+kModuleMission] at +0x111 and cmp dword [r15+kModuleState], 1 at +0x769;
 //   module_entry_answer checks mov eax, [rdx+kModuleState] at +0x34E.
-constexpr size_t kModuleState   = 0x130;   // checked (see above)
-constexpr size_t kModuleMission = 0x150;   // checked (see above)
+constexpr size_t kModuleState   = 0x140;   // checked (see above)
+constexpr size_t kModuleMission = 0x160;   // checked (see above)
 // contracts.loc_id: pattern.
 // contracts.stop_mission: string function "StopMission called with reason ...".
 
@@ -111,7 +111,7 @@ constexpr size_t kModuleMission = 0x150;   // checked (see above)
 // contracts.mission_entity_remove_player: the function in slot kEntityRemovePlayerSlot of that
 //   vtable, prologue checked (sc-offline used to check the prologue of the live entity's slot).
 constexpr size_t kEntityCreateObjectiveSlot = 0x708;
-constexpr size_t kEntityRemovePlayerSlot    = 0x720;
+constexpr size_t kEntityRemovePlayerSlot    = 0x728;
 // contracts.offline_service_vtbl: CMissionServiceOffline's vtable: the one .rdata slot holding
 //   offline_end_hauling, minus kServiceEndHaulingSlot.
 // contracts.offline_end_hauling: string function "CMissionServiceOffline::
@@ -140,7 +140,7 @@ constexpr size_t kSendRewardsJnz = 8;
 // ---- contracts.stream_radius --------------------------------------------------------------------
 // contracts.mission_settings: RIP at +3 of a unique pattern that also checks the radius load
 //   vmovss xmm1, [rax+kStreamRadius].
-constexpr size_t kStreamRadius = 0x174;
+constexpr size_t kStreamRadius = 0x180;
 
 // ---- contracts.phases ---------------------------------------------------------------------------
 // contracts.phase_site: pattern; contracts.create_phase: call at +65, prologue checked;

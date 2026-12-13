@@ -38,10 +38,10 @@ constexpr TypeName kTypeNames[] = {
     { 24,  "Char_Armor_Torso" },
     { 26,  "Char_Armor_Backpack" },
     { 30,  "Char_Clothing_Hat" },
-    { 95,  "FPS_WeaponSidearm" },
-    { 110, "InventoryContainer" },
-    { 132, "MobiGlas" },
-    { 167, "Ship" },
+    { 97,  "FPS_WeaponSidearm" },
+    { 112, "InventoryContainer" },
+    { 134, "MobiGlas" },
+    { 169, "Ship" },
 };
 
 }  // namespace sco::game::inventory_map
