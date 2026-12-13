@@ -1070,17 +1070,27 @@ void RunTerminalRefreshes(DWORD now) {
     if (f.provider && !SafeFetch(f)) Log("[asop] terminal refresh: the last terminal's list is gone (open it again)");
 }
 
-// The claim request of the terminal waits 120 s for an answer that never comes (rc5).
+// The claim request of the terminal waits for an answer that never comes offline, and only clears
+// when the request times out. PTU 5.0's SInsuranceComponentConfig carries two request-timeout
+// fields: the one that gates Deliver -> retrievable is at +0x48 (default 120 s - the pre-PTU-5.0
+// kInsuranceTimeout), and a second timeout at +0x70 (default 60 s). The old code only shortened
+// +0x70, so the pending claim still waited the full 120 s. Shorten both.
 void ShortenClaimTimeout() {
     static bool logged = false;
     __try {
         const uintptr_t config = *g_insuranceConfig;
         if (!config) return;
-        int32_t& timeout = *reinterpret_cast<int32_t*>(config + asop::kInsuranceTimeout);
-        if (timeout == kClaimTimeoutSeconds) return;
-        const int32_t was = timeout;
-        timeout = kClaimTimeoutSeconds;
-        if (!logged) { logged = true; Log("[asop] insurance request timeout %d s -> %d s (rc5)", was, kClaimTimeoutSeconds); }
+        int32_t& request = *reinterpret_cast<int32_t*>(config + asop::kInsuranceRequestTimeout);  // +0x48, default 120
+        int32_t& second  = *reinterpret_cast<int32_t*>(config + asop::kInsuranceTimeout);          // +0x70, default 60
+        if (request == kClaimTimeoutSeconds && second == kClaimTimeoutSeconds) return;
+        const int32_t wasRequest = request, wasSecond = second;
+        if (request != kClaimTimeoutSeconds) request = kClaimTimeoutSeconds;
+        if (second != kClaimTimeoutSeconds) second = kClaimTimeoutSeconds;
+        if (!logged) {
+            logged = true;
+            Log("[asop] insurance request timeout +0x48 %d s -> %d s, +0x70 %d s -> %d s (rc5)",
+                wasRequest, kClaimTimeoutSeconds, wasSecond, kClaimTimeoutSeconds);
+        }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         if (!logged) { logged = true; Log("[asop] fault while shortening the claim timeout"); }
     }
