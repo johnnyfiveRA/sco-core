@@ -471,6 +471,22 @@ constexpr Check kEntitlementsChecks[] = {
 constexpr FnSpec kEntitlementsResult{
     "48 89 5C 24 20 55 56 57 48 8D 6C 24 B0 48 81 EC 50 01 00 00",
     kEntitlementsChecks, std::size(kEntitlementsChecks), EntitlementsExtra };
+
+// fleet.entitlements_array: the QueryEntitlements result accessor — a T_Success tag check
+// (`cmp byte [rcx],1`) then `rax = rcx+8` = the record array {begin,end}; the 5.0 ASOP list
+// builder ingests 0x150-stride records through it. First 6 bytes are two whole instructions
+// (push rbx, sub rsp,0x20); the `je` at +0x0C is a relative branch, so a hook steals exactly 6.
+// The +0x0E lea loads the shared GetSuccess assert line, which pins the accessor across builds.
+const char* EntitlementsArrayExtra(const Image& img, const uint8_t* f, const SigResolveContext&) {
+    if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return "invalid .rdata";
+    const uint8_t* msg = BoundedCString(img, img.rdata,
+        "GetSuccess should only be called on a result holding a T_Success object. Did you forget to do a cast-to-bool check first?");
+    if (!msg) return "the GetSuccess assert line isn't in .rdata";
+    const uint8_t* lea = TextAt(img, f, 0x0E, 7);
+    return lea && CheckedRip(img, lea, 3, 7) == msg ? nullptr : "lea rcx at +0x0e doesn't load the GetSuccess assert line";
+}
+constexpr FnSpec kEntitlementsArray{
+    "40 53 48 83 EC 20 80 39 01 48 8B D9 74 16", nullptr, 0, EntitlementsArrayExtra };
 // The bare prologue is shared by the whole QueryEntitlements* family of result handlers, so
 // ResolveFn would report the family as ambiguous before EntitlementsExtra could pick the bare
 // QueryEntitlements one out. Scan every match and keep the single one whose +0x6b lea loads
@@ -1379,6 +1395,7 @@ extern const SigDef kOfflineSignatures[] = {
     { "elevator.instance_group_query",      nullptr, 0, 0, ResolveFn<kInstanceGroupQuery>, {} },
     { "elevator.services_manager",          nullptr, 0, 0, ResolveRip<kServicesManager>, { "elevator.instance_group_query" } },
     { "fleet.entitlements_result",          nullptr, 0, 0, ResolveEntitlementsResult,      {} },
+    { "fleet.entitlements_array",           nullptr, 0, 0, ResolveFn<kEntitlementsArray>,  {} },
     { "fleet.takeoff_command",              nullptr, 0, 0, ResolveTakeoffCommand, {} },
     { "fleet.string_ctor",                  nullptr, 0, 0, ResolveRip<kStringCtor>, { "fleet.takeoff_command" } },
     { "fleet.string_dtor",                  nullptr, 0, 0, ResolveRip<kStringDtor>, { "fleet.takeoff_command" } },

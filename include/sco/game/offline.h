@@ -97,6 +97,10 @@ constexpr int kEchoStreams = 2;
 constexpr size_t kServicesHubSlot = 0x18;   // services manager -> hub (checked at +0x99)
 // fleet.entitlements_result: the unique prologue pattern whose `lea r9` at +0x55 loads
 //   "QueryEntitlements failed with error: $$".
+// fleet.entitlements_array: the QueryEntitlements result accessor (unique prologue: T_Success
+//   tag check, `rax = result+8` = the record array {begin,end}, 0x150-stride records in 5.0);
+//   the +0x0E lea must load the shared GetSuccess assert line. sc-offline hooks it (6 stolen
+//   bytes) to fabricate a ships.txt record array when the 5.0 ASOP builder ingests an empty one.
 // fleet.takeoff_command: the g_ATC_requestTakeOff command, 0x1CD before the first
 //   `lea rdx, "Invalid arguments. Usage: g_ATC_requestTakeOff ..."`; prologue 40 55 53 48 8B EC
 //   48 83 EC 78 and calls at +0x72, +0xA9, +0x190. fleet.string_ctor / fleet.string_dtor /
