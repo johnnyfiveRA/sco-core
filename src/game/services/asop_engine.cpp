@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // game.asop 1.0 on Windows: the AsopProvider built from rows, and the published table. The reads
 // are the ones docs/game/asop.md and include/sco/game/asop.h document: insurance.config is the
-// cached SInsuranceComponentConfig* (RIP of insurance.update_pending_requests+0x58) whose int32 at
-// kInsuranceTimeout (+0x48, pinned by the +0x9F check) is the request timeout in seconds (rc5), and
+// cached SInsuranceComponentConfig* (RIP of insurance.update_pending_requests+0xA6) whose int32 at
+// kInsuranceRequestTimeout (+0x48, pinned by the +0xBB check) is the request timeout in seconds (rc5), and
 // asop.shard_persisted is the IsShardPersisted byte asop.on_request_open compares at +0x28. Reads
 // only: no hooks, no patches, no writes. Both capabilities stay OFF (AsopProvider::probed is
 // false) until an in-game run confirms them.

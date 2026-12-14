@@ -72,9 +72,9 @@ constexpr FnSpec kGateValidation{ "80 3D ?? ?? ?? ?? 00 75 ?? 48 8D 45 80 C7 45 
 // ---- list (rc4, rc15) --------------------------------------------------------------------------
 
 constexpr Check kFetchVehiclesChecks[] = {
-    { 0x051, "4C 8D 05 ?? ?? ?? ??", "layout changed at +0x051" },   // lea r8, ["OnRequestFetchVehicles"]
+    { 0x057, "4C 8D 05 ?? ?? ?? ??", "layout changed at +0x057" },   // lea r8, ["OnRequestFetchVehicles"]
 };
-constexpr FnSpec kFetchVehicles{ "48 89 4C 24 08 55 53 56 57 41 54 48 8D AC 24 50 FB FF FF 48 81 EC B0 05 00 00",
+constexpr FnSpec kFetchVehicles{ "48 89 54 24 10 48 89 4C 24 08 55 53 57 41 55 41 56 48 8D AC 24 F0 FA FF FF 48 81 EC 10 06 00 00",
                                  kFetchVehiclesChecks, std::size(kFetchVehiclesChecks), nullptr };
 constexpr FnSpec kSetDataList{ "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 50 48 8B F2 4C 8B F1",
                                nullptr, 0, nullptr };
@@ -128,27 +128,28 @@ constexpr RipSpec kAtcGetComponent{ "asop.fleet_retrieve", 0x0DD, 1, 5 };
 // ---- retrieve (rc17) ---------------------------------------------------------------------------
 
 constexpr Check kRequestVehicleChecks[] = {
-    { 0x02F, "49 8B 96 68 0A 00 00", "layout changed at +0x02f" },   // mov rdx, [r14+0xA68]
-    { 0x12F, "4D 8B 86 98 0A 00 00", "layout changed at +0x12f" },   // added: mov r8, [r14+0xA98]
-    { 0x1A4, "49 8B 8E 98 0A 00 00", "layout changed at +0x1a4" },   // added: mov rcx, [r14+0xA98]
-    { 0x5E6, "49 89 BE 98 0A 00 00", "layout changed at +0x5e6" },   // added: mov [r14+0xA98], rdi
+    { 0x12C, "4D 8B 87 98 0A 00 00", "layout changed at +0x12c" },   // mov r8, [r15+0xA98]
+    { 0x213, "49 8B 87 98 0A 00 00", "layout changed at +0x213" },   // mov rax, [r15+0xA98]
+    { 0x643, "49 89 BF 98 0A 00 00", "layout changed at +0x643" },   // mov [r15+0xA98], rdi
 };
-constexpr FnSpec kRequestVehicle{ "4C 89 44 24 18 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 D9",
+constexpr FnSpec kRequestVehicle{ "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D0 48 81 EC 30 01 00 00 4C 8B F9 48 8B FA 33 F6 4D 8B E0 89 75 70 48 8B 0D ?? ?? ?? ?? 49 8B 97 68 0A 00 00",
                                   kRequestVehicleChecks, std::size(kRequestVehicleChecks), nullptr };
 
 // ---- claim timeout (rc5) -----------------------------------------------------------------------
 
 constexpr Check kPendingChecks[] = {
-    { 0x04E, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x04e" },   // mov rcx, [config manager]
-    { 0x05C, "E8 ?? ?? ?? ??",       "layout changed at +0x05c" },   // call GetConfig<SInsuranceComponentConfig>
-    { 0x07D, "44 8B 70 70",          "layout changed at +0x07d" },   // mov r14d, [rax+0x70]
+    { 0x098, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x098" },   // mov rcx, [config manager]
+    { 0x0A6, "E8 ?? ?? ?? ??",       "layout changed at +0x0a6" },   // call GetConfig<SInsuranceComponentConfig>
+    { 0x0BB, "44 8B 70 48",          "layout changed at +0x0bb" },   // mov r14d, [rax+0x48] (kInsuranceRequestTimeout)
+    { 0x0BF, "8B 40 70",             "layout changed at +0x0bf" },   // mov eax, [rax+0x70] (kInsuranceTimeout)
+    { 0x251, "E8 ?? ?? ?? ??",       "layout changed at +0x251" },   // second GetConfig<SInsuranceComponentConfig> call
 };
-constexpr FnSpec kPending{ "48 8B C4 55 41 57 48 8D A8 68 FE FF FF 48 81 EC 88 02 00 00", kPendingChecks, std::size(kPendingChecks), nullptr };
+constexpr FnSpec kPending{ "48 8B C4 48 89 58 08 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 58 FA FF FF 48 81 EC 70 06 00 00", kPendingChecks, std::size(kPendingChecks), nullptr };
 SigResult ResolveInsuranceConfig(const Image& img, const SigResolveContext& ctx) {
     const uint8_t* fn = ctx.Sig("insurance.update_pending_requests");
     if (!fn) return SigFail("source row missing");
-    const uint8_t* call = rows::TextAt(img, fn, 0x05C, 5);
-    if (!call || call[0] != 0xE8) return SigFail("GetConfig call missing at +0x05c");
+    const uint8_t* call = rows::TextAt(img, fn, 0x0A6, 5);
+    if (!call || call[0] != 0xE8) return SigFail("GetConfig call missing at +0x0a6");
     const uint8_t* getter = rows::CheckedRip(img, call, 1, 5);
     const uint8_t* load = rows::TextAt(img, getter, 0x004, 7);
     if (!load || !BytesMatch(load, "48 8B 05 ?? ?? ?? ??")) return SigFail("cached config load missing in GetConfig");
