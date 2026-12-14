@@ -70,6 +70,30 @@
         "Every row resolved in a static `sco-sigcheck` run (347/347). Every other row gives the same result as before on the synthetic parity fixtures (`tests/issue302_valid_parity.py`).",
         "Hauling semantics on this build are not verified."
       ]
+    },
+    {
+      "build": "5.0.204.47090",
+      "patch": "Alpha 5.0",
+      "channel": "PTU",
+      "changelist": "13416434",
+      "live_date": "2026-12-11",
+      "name_source": "official",
+      "name_note": "PTU build_manifest.id: Version 5.0.204.47090, branch sc-alpha-5.0.0, RequestedP4ChangeNum 13416434 (Shelved_Change 13189109), built 2026-12-11.",
+      "game_packs": [],
+      "sdk_releases": [],
+      "changed_rows": [
+        "asop.fetch_vehicles",
+        "asop.request_vehicle",
+        "insurance.update_pending_requests",
+        "insurance.config",
+        "offline.restricted_area_impound",
+        "fleet.entitlements_result",
+        "offline.replication_model_vtable"
+      ],
+      "changes": [
+        "Seven rows re-anchored for this build: the ASOP fetch and request rows and the insurance pair moved to new functions (insurance now dual-reads both config timeouts, +0x48 and +0x70), the impound frame grew (lea -0x228 / sub 0x328), the entitlements handler shares its prologue with the whole QueryEntitlements* family so its resolver now picks the bare QueryEntitlements one by its +0x6b string lea, and the replication-model vtable scan accepts preferred-base pointers because host tools map the file without relocations.",
+        "387/388 rows resolve in a static `sco-sigcheck` run against this build; `atc.on_permission_requested` is the open row (its function was rewritten and no anchor string remains)."
+      ]
     }
   ]
 }

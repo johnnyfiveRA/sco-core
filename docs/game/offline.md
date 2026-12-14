@@ -26,7 +26,7 @@ Rows only find addresses. sc-offline still writes the patches and installs the h
 | `inventory.validate_filter`, `inventory.validate_projection` | unique prologue patterns | unique | `inventory.filter_validator`, `inventory.projection_validator` |
 | `elevator.instance_group_query` | unique prologue pattern `48 89 5C 24 08 ... 49 8B 00 49 8B F8` | `48 8B 0D` at +0x5B; `48 8B 01 FF 50 18` at +0x99 | `elevator.crash_guard` |
 | `elevator.services_manager` | RIP target of the `mov rcx` at `elevator.instance_group_query` +0x5B | inside the image | `elevator.crash_guard` |
-| `fleet.entitlements_result` | unique prologue pattern `40 55 56 41 56 ... 48 83 C1 08 E8` | `lea r9` at +0x55 loads "QueryEntitlements failed with error: $$" | `fleet.ship_list` |
+| `fleet.entitlements_result` | prologue pattern `48 89 5C 24 20 55 56 57 48 8D 6C 24 B0 48 81 EC 50 01 00 00` (5.0.204; shared with the whole QueryEntitlements* family) | 5.0.204: `lea r8` at +0x6b loads "QueryEntitlements Success"; the resolver scans every prologue match and keeps the one that loads it | `fleet.ship_list` |
 | `fleet.takeoff_command` | 0x1CD before the first `lea rdx, "Invalid arguments. Usage: g_ATC_requestTakeOff ..."` | prologue `40 55 53 48 8B EC 48 83 EC 78`; `E8` at +0x72, +0xA9, +0x190 | `fleet.retrieve_atc` |
 | `fleet.string_ctor`, `fleet.string_dtor`, `fleet.request_taking_off` | targets of the calls at `fleet.takeoff_command` +0x72, +0xA9, +0x190 | inside the image | `fleet.retrieve_atc` |
 | `system.quit_fast_shutdown` | `system.quit` + 0x31A | `49 8B 8E ?? ?? ?? ?? 48 85 C9 74 0A 48 8B 01 FF 50 10 85 C0 75 0E 41 80 BE ?? ?? ?? ?? 00 0F 84`; CSystem offsets at +3 and +0x19 | `system.quit_hook` |

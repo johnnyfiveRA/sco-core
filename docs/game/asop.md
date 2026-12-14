@@ -42,7 +42,7 @@ RVA is the address in 4.10.196.36804 as reported by `sco-sigcheck`. A blank Chec
 | `asop.shard_gate_open` | ASOP shard gate site 1 | `0x4C25A71` | must be `on_request_open+0x21` |
 | `asop.shard_gate_validation` | ASOP shard gate site 2 | `0x4C2CE7E` | its `.pdata` function must be `asop.validate_caller` |
 | `asop.validate_caller` | remote-method validation | `0x4C2CD60` | call target at `rm_request_deliver+0xC3` |
-| `asop.fetch_vehicles` | OnRequestFetchVehicles | `0x56C9860` | |
+| `asop.fetch_vehicles` | OnRequestFetchVehicles | `0x603dc70` | 5.0.204: `OnRequestFetchVehicles` lea at `+0x057` |
 | `asop.set_vehicle_data_list` | SetVehicleDataList | `0x56DF9F0` | |
 | `asop.set_delivered_or_claimed` | SetVehicleDeliveredOrClaimedInformations | `0x56DFC10` | |
 | `asop.set_retrieved` | SetVehicleRetrievedInformations | `0x56E0420` | |
@@ -53,9 +53,9 @@ RVA is the address in 4.10.196.36804 as reported by `sco-sigcheck`. A blank Chec
 | `asop.rm_request_deliver_2` | Deliver, second handler | `0x4C38B80` | |
 | `asop.fleet_retrieve` | Fleet manager retrieve | `0x4C354F0` | `+0xC7` `49 8B 95 F8 09 00 00`; `+0xDD` `E8` |
 | `atc.get_component` | ATC component getter | `0x2D4EBF0` | call target at `fleet_retrieve+0xDD` |
-| `asop.request_vehicle` | RequestVehicle | `0x4C35E50` | `+0x2F` `49 8B 96 F8 09 00 00`; **added** `+0x12F` `4D 8B 86 28 0A 00 00`, `+0x1A4` `49 8B 8E 28 0A 00 00`, `+0x5CE` `49 89 BE 28 0A 00 00` (kiosk `+0xA28`) |
-| `insurance.update_pending_requests` | UpdatePendingRequests | `0x46DED20` | `+0x58` `48 8B 05 rel32`; `+0x9F` `8B 70 48` (config `+0x48`) |
-| `insurance.config` | cached `SInsuranceComponentConfig*` | `0xA224430` | RIP of `update_pending_requests+0x58` |
+| `asop.request_vehicle` | RequestVehicle | `0x54f72a0` | 5.0.204: kiosk `+0xA68` read in the prologue (`+0x31`); `+0xA98` accesses at `+0x12C`, `+0x213`, `+0x643` (r15) |
+| `insurance.update_pending_requests` | UpdatePendingRequests | `0x17f1000` | 5.0.204: dual timeout reads `+0xBB` `[rax+0x48]`, `+0xBF` `[rax+0x70]`; GetConfig call `+0xA6` |
+| `insurance.config` | cached `SInsuranceComponentConfig*` | `0xAF26F70` | RIP of `update_pending_requests+0xA6` (5.0.204) |
 | `asop.provider_subscribe` | Provider subscribe | `0x56C3600` | `+0x83` `8B 05 rel32` |
 | `asop.fetch_event_id` | fetch event id global | `0xA223588` | RIP of `provider_subscribe+0x83` |
 | `asop.fetch_sender` | Client half's fetch sender | `0x462D2D0` | |
