@@ -257,7 +257,8 @@ const char* ImpoundExtra(const Image& img, const uint8_t* f, const SigResolveCon
     const auto* frameSize = TextAt(img, f, 24, 1);
     if (!frameBase || !frameSize ||
         !((*frameBase == 0xE8 && *frameSize == 0x18) ||
-          (*frameBase == 0x38 && *frameSize == 0xc8) || (*frameBase == 0x48 && *frameSize == 0xb8)))
+          (*frameBase == 0x38 && *frameSize == 0xc8) || (*frameBase == 0x48 && *frameSize == 0xb8) ||
+          (*frameBase == 0xd8 && *frameSize == 0x28)))
         return "impound frame layout changed";
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return "invalid .rdata";
     const uint8_t* msg = BoundedCString(img, img.rdata, "$$: Vehicle '$$' [$$] impounded (or destroyed) by restricted area '$$' [$$]");
@@ -459,17 +460,40 @@ constexpr RipSpec kServicesManager{ "elevator.instance_group_query", 0x59, 3, 7 
 
 const char* EntitlementsExtra(const Image& img, const uint8_t* f, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return "invalid .rdata";
-    const uint8_t* msg = BoundedCString(img, img.rdata, "QueryEntitlements failed with error: $$");
-    if (!msg) return "the QueryEntitlements error line isn't in .rdata";
-    const uint8_t* lea = TextAt(img, f, 0x55, 7);
-    return lea && CheckedRip(img, lea, 3, 7) == msg ? nullptr : "lea r9 at +0x55 doesn't load the QueryEntitlements error line";
+    const uint8_t* msg = BoundedCString(img, img.rdata, "QueryEntitlements Success");
+    if (!msg) return "the QueryEntitlements success line isn't in .rdata";
+    const uint8_t* lea = TextAt(img, f, 0x6B, 7);
+    return lea && CheckedRip(img, lea, 3, 7) == msg ? nullptr : "lea r8 at +0x6b doesn't load the QueryEntitlements success line";
 }
 constexpr Check kEntitlementsChecks[] = {
-    { 0x55, "4C 8D 0D", "layout changed at +0x055" },   // lea r9, ["QueryEntitlements failed with error: $$"]
+    { 0x6B, "4C 8D 05", "layout changed at +0x06b" },   // lea r8, ["QueryEntitlements Success"]
 };
 constexpr FnSpec kEntitlementsResult{
-    "40 55 53 41 54 48 8D AC 24 F0 FE FF FF 48 81 EC 10 02 00 00 4C 8B E1 48 8B DA 48 83 C1 08 E8",
+    "48 89 5C 24 20 55 56 57 48 8D 6C 24 B0 48 81 EC 50 01 00 00",
     kEntitlementsChecks, std::size(kEntitlementsChecks), EntitlementsExtra };
+// The bare prologue is shared by the whole QueryEntitlements* family of result handlers, so
+// ResolveFn would report the family as ambiguous before EntitlementsExtra could pick the bare
+// QueryEntitlements one out. Scan every match and keep the single one whose +0x6b lea loads
+// "QueryEntitlements Success".
+SigResult ResolveEntitlementsResult(const Image& img, const SigResolveContext& ctx) {
+    if (!InText(img, img.text.base, img.text.size)) return SigFail(".text outside the image");
+    uint8_t* hits[16] = {};
+    const int found = FindPattern(img.text, kEntitlementsResult.pattern, hits, 16);
+    if (found <= 0) return SigFail("entitlements pattern: no match");
+    const uint8_t* survivor = nullptr;
+    for (int i = 0; i < found && i < 16; ++i) {
+        bool ok = true;
+        for (const Check& c : kEntitlementsChecks) {
+            const uint8_t* at = TextAt(img, hits[i], static_cast<ptrdiff_t>(c.off), rows::PatternBytes(c.bytes));
+            if (!at || !BytesMatch(at, c.bytes)) { ok = false; break; }
+        }
+        if (ok && !EntitlementsExtra(img, hits[i], ctx)) {
+            if (survivor) return SigFail("entitlements pattern: ambiguous");
+            survivor = hits[i];
+        }
+    }
+    return survivor ? SigOk(survivor) : SigFail("no QueryEntitlements Success handler among the matches");
+}
 
 SigResult ResolveTakeoffCommand(const Image& img, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return SigFail("invalid .rdata");
@@ -760,11 +784,25 @@ SigResult ResolveReplicationModelVtable(const Image& img, const SigResolveContex
     const uint8_t* fn = FunctionStart(img, lea);
     if (!fn) return Missing();
     const uintptr_t fnAddr = reinterpret_cast<uintptr_t>(fn);
+    // Host tools map the file without applying relocations, so .rdata vtable entries still hold
+    // preferred-base pointers while fnAddr sits in the mapping buffer. The PE header is mapped at
+    // img.base in both paths, so also accept preferredBase + fnRva.
+    uintptr_t alt = 0;
+    {
+        const auto* dos = reinterpret_cast<const uint8_t*>(img.base);
+        uint32_t lfanew = 0;
+        memcpy(&lfanew, dos + 0x3C, sizeof(lfanew));
+        if (lfanew && lfanew + 0x38 <= img.size) {
+            uint64_t preferredBase = 0;
+            memcpy(&preferredBase, dos + lfanew + 0x30, sizeof(preferredBase));
+            if (preferredBase) alt = static_cast<uintptr_t>(preferredBase) + (fnAddr - reinterpret_cast<uintptr_t>(img.base));
+        }
+    }
     const uint8_t* hit = nullptr;
     for (size_t off = 0x78; off + sizeof(uintptr_t) <= img.rdata.size; off += sizeof(uintptr_t)) {
         uintptr_t val = 0;
         memcpy(&val, img.rdata.base + off, sizeof(val));
-        if (val == fnAddr) {
+        if (val == fnAddr || val == alt) {
             if (hit) return Missing(); // ambiguous
             hit = img.rdata.base + off - 0x78;
         }
@@ -1340,7 +1378,7 @@ extern const SigDef kOfflineSignatures[] = {
       "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 48 8D 05 ?? ?? ?? ?? 49 8B F0", 0, 0, nullptr, {} },
     { "elevator.instance_group_query",      nullptr, 0, 0, ResolveFn<kInstanceGroupQuery>, {} },
     { "elevator.services_manager",          nullptr, 0, 0, ResolveRip<kServicesManager>, { "elevator.instance_group_query" } },
-    { "fleet.entitlements_result",          nullptr, 0, 0, ResolveFn<kEntitlementsResult>, {} },
+    { "fleet.entitlements_result",          nullptr, 0, 0, ResolveEntitlementsResult,      {} },
     { "fleet.takeoff_command",              nullptr, 0, 0, ResolveTakeoffCommand, {} },
     { "fleet.string_ctor",                  nullptr, 0, 0, ResolveRip<kStringCtor>, { "fleet.takeoff_command" } },
     { "fleet.string_dtor",                  nullptr, 0, 0, ResolveRip<kStringDtor>, { "fleet.takeoff_command" } },
