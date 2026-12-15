@@ -174,6 +174,13 @@ constexpr FnSpec kInteractionTrigger{ "40 55 41 55 41 57 48 8D 6C 24 A0 48 81 EC
                                       nullptr, 0, nullptr };
 constexpr FnSpec kSetStored{ "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A0 00 00 00 48 8D 05 ?? ?? ?? ?? 4D 8B E9 48 89 45 5F 48 8D 99 88 00 00 00", nullptr, 0, nullptr };
 
+// Landed-vehicle (stow-context) machinery of the ASOP list builder, 5.0.204:
+// the getter fills the builder's location-inventory vector (empty offline -> no entry ever
+// carries stow state -> rows stay "Awaiting Delivery"), the dtor frees it. Both are hooked by
+// the mod to inject fabricated 0x28-B records for stored ships (stow injection, playtest 10).
+constexpr FnSpec kLocInvGetter{ "4C 89 44 24 18 55 53 57 41 54 41 55 41 56 48 8D 6C 24 D1 48 81 EC B8 00 00 00 80 3A 01", nullptr, 0, nullptr };
+constexpr FnSpec kLocInvDtor{ "40 53 48 83 EC 30 48 8B D9 48 8B 09 48 85 C9 74 5D 48 8B 53 10 48 B8 67 66 66 66 66 66 66 66 48 2B D1 48 F7 EA 48 C1 FA 04 48 8B C2 48 C1 E8 3F 48 03 D0 48 8D 14 92 48 C1 E2 03 48 81 FA 00 10 00 00 72 18 48 8B 41 F8 48 83 C2 27 48 2B C8 48 83 E9 08 48 83 F9 1F 77 1B 48 8B C8 E8 BF B1 37", nullptr, 0, nullptr };
+
 }  // namespace
 
 extern const SigDef kAsopSignatures[] = {
@@ -210,6 +217,8 @@ extern const SigDef kAsopSignatures[] = {
     { "asop.mobiglas_sender",         nullptr, 0, 0, ResolveFn<kMobiglasSender>,        {} },
     { "asop.interaction_trigger",     nullptr, 0, 0, ResolveFn<kInteractionTrigger>,    {} },
     { "asop.set_stored",              nullptr, 0, 0, ResolveFn<kSetStored>,             {} },
+    { "asop.locinv_getter",           nullptr, 0, 0, ResolveFn<kLocInvGetter>,          {} },
+    { "asop.locinv_dtor",             nullptr, 0, 0, ResolveFn<kLocInvDtor>,            {} },
 };
 extern const size_t kAsopSignatureCount = sizeof(kAsopSignatures) / sizeof(kAsopSignatures[0]);
 
