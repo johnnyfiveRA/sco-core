@@ -48,10 +48,10 @@ const uint8_t* Slot(const Image& img, size_t offset, const SigResolveContext& ct
     return SectionRange(img,img.text,target,1)?target:nullptr;
 }
 SigResult Reset(const Image& img, const SigResolveContext& ctx) {
-    const auto* target=Slot(img, 8, ctx);
-    if(!target || !SectionRange(img,img.text,target,0x36) ||
-       !BytesMatch(target,"48 89 5C 24 20 55 56 57 48 8B EC 48 81 EC 80 00 00 00") ||
-       !BytesMatch(target+0x2C,"C7 87 C8 01 00 00 03 00 00 00")) return SigFail("DataCore reset identity changed");
+    const auto* target = Slot(img, 8, ctx);
+    if (!target || !SectionRange(img, img.text, target, 0x41) ||
+        !BytesMatch(target, "4C 8B DC 53 56 57 48 81 EC 80 00 00 00") ||
+        !BytesMatch(target + 0x37, "C7 81 C8 01 00 00 03 00 00 00")) return SigFail("DataCore reset identity changed");
     return SigOk(target);
 }
 SigResult Deleting(const Image& img, const SigResolveContext& ctx) {
@@ -69,11 +69,11 @@ SigResult Destructor(const Image& img, const SigResolveContext& ctx) {
     return SigOk(target);
 }
 SigResult OwnerSlot(const Image& img, const SigResolveContext&) {
-    if(!SectionRange(img,img.text,img.text.base,img.text.size)) return SigFail("DataCore text outside image");
-    auto found=SigPattern(img.text,"48 8B 0D ?? ?? ?? ?? 4C 8D 45 B0 48 8D 55 C8 48 8B 01 FF 90 E8 00 00 00 4C 8B 45 D0");
-    if(found.state!=SigState::Ok)return found;
-    auto* slot=Target(img,found.at,3,7);
-    if(!ImageRange(img,slot,8))return SigFail("DataCore owner slot outside image");
+    if (!SectionRange(img, img.text, img.text.base, img.text.size)) return SigFail("DataCore text outside image");
+    auto found = SigPattern(img.text, "48 8B 0D ?? ?? ?? ?? 4C 8D 45 C0 48 8D 55 D8 48 8B 01 FF 90 E8 00 00 00 48 8B 45 E0");
+    if (found.state != SigState::Ok) return found;
+    auto* slot = Target(img, found.at, 3, 7);
+    if (!ImageRange(img, slot, 8)) return SigFail("DataCore owner slot outside image");
     return SigOk(slot);
 }
 }

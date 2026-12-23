@@ -15,7 +15,7 @@ namespace sco::game {
 namespace {
 
 constexpr char kDcbSmaller[] = "DCB file is smaller than expected";
-constexpr char kLoaderPrologue[] = "48 8B C4 48 89 48 08 55 53 48 8D A8 B8 FE FF FF 48 81 EC 38 02 00 00";
+constexpr char kLoaderPrologue[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 54 41 55 41 56 41 57 48 8D AC 24 E0 FE FF FF 48 81 EC 20 02 00 00";
 constexpr char kCryPakLoad[] = "48 8B 0D ?? ?? ?? ?? 4C 8D 05 ?? ?? ?? ?? 48 8B 55 ?? 45 33 C9 48 8B 01 FF 90 50 01 00 00";
 constexpr size_t kCryPakLoadBytes = 30;
 constexpr size_t kCryPakWindow = 0x400;    // the CryPak load is in the loader's first 0x400 bytes
@@ -35,7 +35,7 @@ SigResult ResolveLoader(const Image& img, const SigResolveContext&) {
     if (!site) return SigFail("DCB size message isn't referenced");
     uint8_t* loader = FunctionStart(img, site);
     if (!loader) return SigFail("no .pdata entry for the DCB size message's function");
-    if (!InText(img, loader, 24)) return SigFail("loader prologue outside .text");
+    if (!InText(img, loader, 39)) return SigFail("loader prologue outside .text");
     if (!BytesMatch(loader, kLoaderPrologue)) return SigFail("loader prologue changed");
     // Every other lea r9 of the message must be in the same function.
     int sites = 1;

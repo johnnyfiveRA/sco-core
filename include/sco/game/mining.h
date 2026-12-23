@@ -31,7 +31,7 @@ const Capability* Capabilities(size_t& count);
 //   function reads them once, at +0xFD, into locals (and passes their address on at +0x929).
 constexpr size_t kCellBuilderType  = 0x08;     // int32 on the builder: 0 here, 1/2/3 are planet-side entity spawning
 constexpr size_t kCellSpawnGate    = 0x29;     // byte on the builder: the native spawn branch runs only when it is 0
-constexpr size_t kCellHarvestLod   = 0x16B8;   // int32 on the cell: the harvestable LOD already built
+constexpr size_t kCellHarvestLod   = 0x16A8;   // int32 on the cell: the harvestable LOD already built
 constexpr uint32_t kRuleFlags      = 0x6;      // the flags natural cells arrive with (physics bits)
 constexpr uint32_t kRuleSpawnBit   = 0x8;      // ORed in, the native code then builds the harvestables
 

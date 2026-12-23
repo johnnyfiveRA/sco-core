@@ -100,8 +100,8 @@ constexpr int kAddPlayerSites = 2;
 // .objective_to_player_logs, .create_objective: string functions. module_start_mission also checks
 //   lea rdx, [r15+kModuleMission] at +0x111 and cmp dword [r15+kModuleState], 1 at +0x769;
 //   module_entry_answer checks mov eax, [rdx+kModuleState] at +0x34E.
-constexpr size_t kModuleState   = 0x140;   // checked (see above)
-constexpr size_t kModuleMission = 0x160;   // checked (see above)
+constexpr size_t kModuleState   = 0x130;   // checked (see above)
+constexpr size_t kModuleMission = 0x150;   // checked (see above)
 // contracts.loc_id: pattern.
 // contracts.stop_mission: string function "StopMission called with reason ...".
 

@@ -55,10 +55,10 @@ SigResult ResolveFlyMode(const Image& img, const SigResolveContext&) {
         const uint8_t* req = FeatureRip(img, wrappers[i], 0, 0xE, 0x12);
         if (!req) { outside = true; continue; }
         if (!rows::InText(img, req, 1)) { outside = true; continue; }
-        const uint8_t* lea = FeatureTextAt(img, req, 0x9E, 7);
+        const uint8_t* lea = FeatureTextAt(img, req, 0xAE, 7);
         if (!lea) { truncated = true; continue; }
         if (!BytesMatch(lea, "48 8D 05")) continue;
-        const uint8_t* loaded = FeatureRip(img, req, 0x9E, 3, 7);
+        const uint8_t* loaded = FeatureRip(img, req, 0xAE, 3, 7);
         if (!loaded) { outside = true; continue; }
         if (loaded == label) { found = wrappers[i]; ++hits; }
     }

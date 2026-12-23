@@ -143,7 +143,7 @@ constexpr FnSpec kParamsCtor{
     "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 33 F6 48 B8 00 00 00 00 00 00 F0 3F 48 89 71 08 48 8B F9 "
     "48 89 71 10 48 89 71 18 48 89 71 30 48 89 71 38 48 89 71 40 48 89 31", nullptr, 0, nullptr };
 constexpr FnSpec kFindSeat{
-    "40 55 41 54 41 56 48 8D AC 24 10 FC FF FF 48 81 EC F0 04 00 00 4D 8B E0 4C 8B F2 48 85 C9 0F 84", nullptr, 0, nullptr };
+    "40 55 41 54 41 56 48 8D AC 24 30 FC FF FF 48 81 EC D0 04 00 00 4D 8B E0 4C 8B F2 48 85 C9 0F 84", nullptr, 0, nullptr };
 
 // ---- spawner: the seat picker's calls ------------------------------------------------------------
 
@@ -152,7 +152,7 @@ constexpr Check kSeatChecks[] = {
     { 0x223, "41 B8 C4 00 00 00", "seat item type 196 changed (+0x223)" },   // sweep: for_each_seat's item type
 };
 constexpr Check kSeatCallbackChecks[] = {
-    { 0x037, "48 83 BF A8 01 00 00 00", "seat callback changed at +0x037" },   // cmp [rdi+0x1a8], 0
+    { 0x037, "48 83 BF 58 01 00 00 00", "seat callback changed at +0x037" },   // cmp [rdi+0x158], 0
 };
 
 SigResult ResolveSeatCallback(const Image& img, const SigResolveContext& ctx) {
@@ -320,7 +320,7 @@ SigResult ResolveGodModeCall(const Image& img, const SigResolveContext&) {
     if (!rows::InText(img, img.text.base, img.text.size)) return SigFail("invalid .text");
     const uint8_t* godMsg = RdataString(img, "Actor [$$] has changed GodMode State from [$$] to [$$]");
     if (!godMsg) return SigFail("the GodMode State message isn't in .rdata");
-    SigResult r = SigPattern(img.text, "49 8B 8E 38 02 00 00 41 0F B6 D4 48 81 C1 70 28 00 00 E8");
+    SigResult r = SigPattern(img.text, "49 8B 8E 08 02 00 00 41 0F B6 D4 48 81 C1 F0 27 00 00 E8");
     if (r.state != SigState::Ok) return r;
     const uint8_t* p = r.at;
     const uint8_t* lea = rows::TextAt(img, p, -static_cast<ptrdiff_t>(0x64), 7);
@@ -403,10 +403,10 @@ constexpr CallSpec kDirectRemove{ "npc.direct_remove_call", 6, "no call at +0x06
 
 // Sweep: the magazine fields sc-offline reads (the key, +0xC4, is in the pattern).
 constexpr Check kSetAmmoChecks[] = {
-    { 0x25, "44 33 B9 E0 00 00 00", "magazine count field changed (+0x25)" },   // xor r15d, [rcx+0xE0]
-    { 0x3C, "8B B1 D8 00 00 00",    "magazine maximum field changed (+0x3c)" }, // mov esi, [rcx+0xD8]
+    { 0x25, "44 33 B9 C0 00 00 00", "magazine count field changed (+0x25)" },
+    { 0x3C, "8B B1 B8 00 00 00",    "magazine maximum field changed (+0x3c)" },
 };
-constexpr FnSpec kSetAmmo{ "40 56 57 41 54 41 57 48 81 EC 88 00 00 00 8B 81 E4 00 00 00 45 33 FF 45 0F B6 E0 48 8B F9",
+constexpr FnSpec kSetAmmo{ "40 56 57 41 54 41 57 48 81 EC 88 00 00 00 8B 81 C4 00 00 00 45 33 FF 45 0F B6 E0 48 8B F9",
                            kSetAmmoChecks, std::size(kSetAmmoChecks), nullptr };
 
 // ---- gear menu and outfits: the player loadout loader (loadout.cpp) ------------------------------
@@ -455,14 +455,14 @@ constexpr FnSpec kLoadoutAttach{
     "48 89 5C 24 18 44 89 4C 24 20 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D0 48 81 EC 30 01 00 00 4C 8B E9 49 8B F0 48 8B 0D ?? ?? ?? ??",
     nullptr, 0, nullptr};
 constexpr FnSpec kLoadoutPort{
-    "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B EA 48 8B F9 48 85 D2 74 3D 48 8B 99 98 00 00 00 48 3B 99 A0 00 00 00 74 2D 90",
+    "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B EA 48 8B F9 48 85 D2 74 3A 48 8B 99 88 00 00 00 48 3B 99 90 00 00 00 74 2A 90",
     nullptr, 0, nullptr};
 constexpr FnSpec kLoadoutHandle{
-    "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B FA 48 89 44 24 40 48 8D 99 F0 04 00 00 48 8B E9 E8",
+    "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B FA 48 89 44 24 40 48 8D 99 A0 04 00 00 48 8B F1 E8",
     nullptr, 0, nullptr};
 const char* CheckLoadoutContainer(const Image& img, const uint8_t* at, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return "invalid .rdata";
-    const uint8_t* lea = rows::TextAt(img, at, 0xC8, 7);
+    const uint8_t* lea = rows::TextAt(img, at, 0xBB, 7);
     if (!lea || !BytesMatch(lea, "4C 8D 05"))
         return "attached-container type-name instruction changed";
     const uint8_t* name = rows::CheckedRip(img, lea, 3, 7);
@@ -473,7 +473,7 @@ SigResult ResolveLoadoutContainer(const Image& img, const SigResolveContext& ctx
     if (!rows::InText(img, img.text.base, img.text.size)) return SigFail("invalid .text");
     uint8_t* matches[4]{};
     const int count = FindPattern(img.text,
-        "40 53 56 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B F1 48 89 44 24 50 48 8D 99 F0 04 00 00 E8 ?? ?? ?? ?? 8B 78 18 83 FF FF 75 0C",
+        "40 53 57 48 83 EC 38 48 8D 05 ?? ?? ?? ?? 48 8B F9 48 89 44 24 50 48 8D 99 A0 04 00 00 E8 ?? ?? ?? ?? 8B 50 18 39 53 08 75 05 FE 43 0C",
         matches, 4);
     if (count > 4) return Ambiguous(count);
     const uint8_t* found = nullptr;
@@ -561,7 +561,7 @@ extern const SigDef kActorsSignatures[] = {
     // Daymar, Flight Ready, fly speed, god mode
     { "spawn.find_entity_by_name",  nullptr, 0, 0, ResolveFindEntityByName,          {} },
     { "spawn.toggle_flight_ready",  nullptr, 0, 0, ResolveFlightReady,               {} },
-    { "spawn.game_cvars",           "48 89 83 48 01 00 00 B9 98 00 00 00 48 89 05", 0x0F, 0x13, nullptr, {} },
+    { "spawn.game_cvars",           "48 89 83 38 01 00 00 B9 98 00 00 00 48 89 05", 0x0F, 0x13, nullptr, {} },
     { "spawn.fly_speed_scaler",     nullptr, 0, 0, ResolveFlySpeed,                  {} },
     { "spawn.god_mode_call",        nullptr, 0, 0, ResolveGodModeCall,               {} },
     { "spawn.set_god_mode",         nullptr, 0, 0, ResolveSetGodMode,                { "spawn.god_mode_call" } },

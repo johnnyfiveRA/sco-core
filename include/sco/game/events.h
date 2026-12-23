@@ -29,8 +29,8 @@ const Capability* Capabilities(size_t& count);
 //   (mov rax,[rcx+208h]; add rax,74A0h; ret) and that both pairs of calls reach the same functions.
 // actor.status_accessor: the accessor: actor -> CSCActorStatus (actor + kActorStatusObject +
 //   kActorStatus). actor.get_stat: float GetStat(status, int stat).
-constexpr size_t   kActorStatusObject = 0x238;   // checked: actor.health_site (accessor)
-constexpr size_t   kActorStatus       = 0x7660;   // checked: actor.health_site (accessor)
+constexpr size_t   kActorStatusObject = 0x208;   // checked: actor.health_site (accessor)
+constexpr size_t   kActorStatus       = 0x7530;   // checked: actor.health_site (accessor)
 constexpr int      kStatHealthPool    = 0x0B;     // checked: actor.health_site +0x22
 constexpr int      kStatStun          = 6;        // checked: actor.health_site +0x05
 // actor.state_site: the "not fully alive" test, P2(status) || P1(status) (one unique pattern):

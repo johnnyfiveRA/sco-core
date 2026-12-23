@@ -57,8 +57,8 @@ bool VerifyZoneSlots(const Image& img) {
     const uint8_t* lea = fmt ? FindRipLea(img.text, 0x48, 0x8D, 0x15, fmt) : nullptr;
     if (!lea) return false;
     const struct { ptrdiff_t off; const char* bytes; } checks[] = {
-        { -0x1D1, "FF 50 78" }, { -0x1C2, "FF 50 08" },
-        { -0x1B6, "FF 50 08" }, { -0x32, "FF 50 70" }, { -0x1E, "FF 50 60" },
+        { -0x1C6, "FF 50 78" }, { -0x1B7, "FF 50 08" },
+        { -0x1AB, "FF 50 08" }, { -0x2F, "FF 50 70" }, { -0x1E, "FF 50 60" },
     };
     for (const auto& c : checks) {
         const uint8_t* at = TeleportTextAt(img, lea, c.off, 3);
@@ -73,31 +73,30 @@ SigResult ResolveToCamera(const Image& img, const SigResolveContext&) {
     const uint8_t* name = FindCString(img.rdata, "CmdTeleportToCamera");
     uint8_t* lea = name ? FindRipLea(img.text, 0x48, 0x8D, 0x15, name) : nullptr;
     if (!lea) return SigFail("CmdTeleportToCamera isn't referenced");
-    const uint8_t* f = TeleportTextAt(img, lea, -0x164, 1);
+    const uint8_t* f = TeleportTextAt(img, lea, -0x161, 1);
     if (!f) return SigFail("layout changed at +0x000");
-    // The camera fields at +0x186..+0x1B7 are read from an object whose layout grows between game
-    // builds (all four moved by 8 in 4.10.196: 0x6D3C -> 0x6D44 ...), and nothing here or in
-    // sc-offline reads them: the checks pin the instructions, not the field offsets.
+    // The camera fields at +0x183..+0x1B4 are read from an object whose layout grows between game
+    // builds, and nothing here or in sc-offline reads them: the checks pin the instructions, not the field offsets.
     static const struct { size_t off; const char* bytes; const char* why; } kChecks[] = {
         { 0x000, "40 55",                   "layout changed at +0x000" },
-        { 0x027, "48 8B 05 ?? ?? ?? ??",    "layout changed at +0x027" },
-        { 0x02E, "48 8B 88 F0 00 00 00",    "layout changed at +0x02e" },
-        { 0x038, "FF 90 E8 02 00 00",       "layout changed at +0x038" },
-        { 0x05B, "48 8B 0D ?? ?? ?? ??",    "layout changed at +0x05b" },
-        { 0x065, "FF 90 C0 00 00 00",       "layout changed at +0x065" },
-        { 0x0A5, "E8 ?? ?? ?? ??",          "layout changed at +0x0a5" },
-        { 0x142, "FF 90 08 0A 00 00",       "layout changed at +0x142" },
-        { 0x14B, "48 8B 51 28",             "layout changed at +0x14b" },
-        { 0x15D, "48 8B 83 38 02 00 00",    "layout changed at +0x15d" },
-        { 0x186, "C5 F8 10 80 ?? ?? 00 00", "layout changed at +0x186" },   // vmovups xmm0, [rax+camera field]
-        { 0x18E, "C5 FA 10 B0 ?? ?? 00 00", "layout changed at +0x18e" },   // vmovss xmm6, [rax+camera field]
-        { 0x196, "C5 FA 10 B8 ?? ?? 00 00", "layout changed at +0x196" },   // vmovss xmm7, [rax+camera field]
-        { 0x19E, "C5 7A 10 80 ?? ?? 00 00", "layout changed at +0x19e" },   // vmovss xmm8, [rax+camera field]
-        { 0x1A6, "C5 FB 10 88 ?? ?? 00 00", "layout changed at +0x1a6" },   // vmovsd xmm1, [rax+camera field]
-        { 0x1B7, "C5 7A 10 88 ?? ?? 00 00", "layout changed at +0x1b7" },   // vmovss xmm9, [rax+camera field]
-        { 0x269, "FF 90 E8 06 00 00",       "layout changed at +0x269" },
-        { 0x2FE, "FF 90 D8 09 00 00",       "layout changed at +0x2fe" },
-        { 0x30B, "4C 8B 81 58 01 00 00",    "layout changed at +0x30b" },
+        { 0x024, "48 8B 05 ?? ?? ?? ??",    "layout changed at +0x024" },
+        { 0x02B, "48 8B 88 E0 00 00 00",    "layout changed at +0x02b" },
+        { 0x035, "FF 90 E8 02 00 00",       "layout changed at +0x035" },
+        { 0x058, "48 8B 0D ?? ?? ?? ??",    "layout changed at +0x058" },
+        { 0x062, "FF 90 C0 00 00 00",       "layout changed at +0x062" },
+        { 0x0A2, "E8 ?? ?? ?? ??",          "layout changed at +0x0a2" },
+        { 0x13F, "FF 90 08 0A 00 00",       "layout changed at +0x13f" },
+        { 0x148, "48 8B 51 28",             "layout changed at +0x148" },
+        { 0x15A, "48 8B 83 08 02 00 00",    "layout changed at +0x15a" },
+        { 0x183, "C5 F8 10 80 ?? ?? 00 00", "layout changed at +0x183" },
+        { 0x18B, "C5 FA 10 B0 ?? ?? 00 00", "layout changed at +0x18b" },
+        { 0x193, "C5 FA 10 B8 ?? ?? 00 00", "layout changed at +0x193" },
+        { 0x19B, "C5 7A 10 80 ?? ?? 00 00", "layout changed at +0x19b" },
+        { 0x1A3, "C5 FB 10 88 ?? ?? 00 00", "layout changed at +0x1a3" },
+        { 0x1B4, "C5 7A 10 88 ?? ?? 00 00", "layout changed at +0x1b4" },
+        { 0x2F6, "48 8B 91 F0 06 00 00",    "layout changed at +0x2f6" },
+        { 0x38E, "FF 90 D8 09 00 00",       "layout changed at +0x38e" },
+        { 0x39C, "4C 8B 81 58 01 00 00",    "layout changed at +0x39c" },
     };
     for (const auto& c : kChecks)
         if (const uint8_t* at = TeleportTextAt(img, f, static_cast<ptrdiff_t>(c.off), rows::PatternBytes(c.bytes))) {
@@ -108,9 +107,9 @@ SigResult ResolveToCamera(const Image& img, const SigResolveContext&) {
     return SigOk(f);
 }
 
-SigResult ResolveClientMgr(const Image& img, const SigResolveContext& ctx) { return TeleportRip(img, ctx, 0x027, 3, 7, sizeof(uintptr_t)); }
+SigResult ResolveClientMgr(const Image& img, const SigResolveContext& ctx) { return TeleportRip(img, ctx, 0x024, 3, 7, sizeof(uintptr_t)); }
 SigResult ResolveHandleFromId(const Image& img, const SigResolveContext& ctx) {
-    const SigResult r = TeleportRip(img, ctx, 0x0A5, 1, 5, 1);
+    const SigResult r = TeleportRip(img, ctx, 0x0A2, 1, 5, 1);
     if (r.state == SigState::Ok && !rows::InText(img, r.at, 1))
         return SigFail("handle-from-id call target outside .text");
     return r;
@@ -136,19 +135,17 @@ SigResult ResolveRelocation(const Image& img, const SigResolveContext& ctx) {
     uint8_t* f = ctx.Sig("teleport.to_camera");
     if (!f) return SigFail("source row missing");
     static const struct { size_t off; const char* bytes; const char* why; } kChecks[] = {
-        { 0x1EC, "C5 FB 11 7D 90",          "relocation params rotation x store changed at +0x1ec" },
-        { 0x1F1, "C5 7B 11 45 98",          "relocation params rotation y store changed at +0x1f1" },
-        { 0x1F6, "C5 7B 11 4D A0",          "relocation params rotation z store changed at +0x1f6" },
-        { 0x1FB, "C5 FB 11 75 A8",          "relocation params rotation w store changed at +0x1fb" },
-        { 0x28A, "48 8B 10 4C 8D 45 90",    "relocation params zone id load changed at +0x28a" },
-        { 0x2F8, "48 8B 03 48 8B CB FF 90 D8 09 00 00 48 8D 55 D0 48 8B 08 4C 8B 81 58 01 00 00 48 8B C8 41 FF D0",
-                 "teleport component call changed at +0x2f8" },
+        { 0x1E9, "C5 FB 11 75 D0", "relocation params rotation x store changed at +0x1e9" },
+        { 0x1EE, "C5 FB 11 7D D8", "relocation params rotation y store changed at +0x1ee" },
+        { 0x1F3, "C5 7B 11 45 E0", "relocation params rotation z store changed at +0x1f3" },
+        { 0x1F8, "C5 7B 11 4D E8", "relocation params rotation w store changed at +0x1f8" },
+        { 0x388, "48 8B 03 48 8B CB FF 90 D8 09 00 00 48 8D 54 24 40 48 8B 08 4C 8B 81 58 01 00 00 48 8B C8 41 FF D0", "teleport component call changed at +0x388" },
     };
     for (const auto& c : kChecks)
         if (const uint8_t* at = TeleportTextAt(img, f, static_cast<ptrdiff_t>(c.off), rows::PatternBytes(c.bytes))) {
             if (!BytesMatch(at, c.bytes)) return SigFail(c.why);
         } else return SigFail(c.why);
-    return SigOk(TeleportTextAt(img, f, 0x2F8, 1));
+    return SigOk(TeleportTextAt(img, f, 0x388, 1));
 }
 
 }  // namespace

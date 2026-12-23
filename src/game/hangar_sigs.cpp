@@ -25,7 +25,7 @@ constexpr Check kHubUserChecks[] = {
     { 0x026, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x026" },   // mov rcx, [hub]
 };
 constexpr FnSpec kHubUser{
-    "40 55 53 41 55 41 57 48 8D AC 24 A8 FE FF FF 48 81 EC 58 02 00 00 45 33 ED 44 38 2D ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 18 48 8B 08 48 8B 51 40",
+    "40 55 53 41 55 41 57 48 8D AC 24 98 FE FF FF 48 81 EC 68 02 00 00 45 33 ED 44 38 2D ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B 01 FF 50 18 48 8B 08 48 8B 51 40",
     kHubUserChecks, std::size(kHubUserChecks), nullptr };
 constexpr RipSpec kHub{ "hangar.services_hub_user", 0x026, 3, 7 };
 
@@ -63,8 +63,8 @@ SigResult ResolveRequestInstance(const Image& img, const SigResolveContext&) {
     return SigOk(fn);
 }
 
-constexpr FnSpec kFindHangars{ "48 89 54 24 10 48 89 4C 24 08 55 53 41 54 41 57 48 8D AC 24 58 F0 FF FF B8 B8 10 00", nullptr, 0, nullptr };
-constexpr FnSpec kUnstowHangar{ "40 55 53 56 57 41 55 41 56 41 57 48 8D AC 24 B0 FA FF FF 48 81 EC 50 06 00 00 48 8B D9 4C 8B FA 48 8B 0D", nullptr, 0, nullptr };
+constexpr FnSpec kFindHangars{ "48 89 54 24 10 48 89 4C 24 08 55 53 41 55 41 57 48 8D AC 24 28 F0 FF FF B8 E8 10 00", nullptr, 0, nullptr };
+constexpr FnSpec kUnstowHangar{ "40 55 53 56 57 41 55 41 56 41 57 48 8D AC 24 B0 FA FF FF 48 81 EC 50 06 00 00 48 8B F9 4C 8B FA 48 8B 0D", nullptr, 0, nullptr };
 constexpr Check kBatchChecks[] = {
     { 0x020, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x020" },   // mov rcx, [entity system]
     { 0x04E, "0F B7 0D ?? ?? ?? ??", "layout changed at +0x04e" },   // movzx ecx, word [IIM component type id]
@@ -73,17 +73,17 @@ constexpr Check kBatchChecks[] = {
     { 0x106, "E8 ?? ?? ?? ??",       "layout changed at +0x106" },   // access check (probe only)
 };
 constexpr FnSpec kCreationBatch{
-    "40 55 53 56 57 41 55 41 56 41 57 48 8D AC 24 90 FB FF FF 48 81 EC 70 05 00 00 4C 8B F1 4D 8B F8",
+    "40 55 53 56 57 41 54 41 55 41 56 48 8D AC 24 80 FB FF FF 48 81 EC 80 05 00 00 4C 8B F1 4D 8B E0",
     kBatchChecks, std::size(kBatchChecks), nullptr };
 constexpr RipSpec kEntitySystem{ "hangar.iim_creation_batch", 0x020, 3, 7 };
 constexpr RipSpec kIimTypeId{ "hangar.iim_creation_batch", 0x04E, 3, 7 };
 
 constexpr FnSpec kRequestPermissions{
-    "4C 89 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 57 48 8D AC 24 40 FF FF FF 48 81 EC",
+    "4C 89 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 38 FF FF FF 48 81 EC C8 01 00 00 48 8B F9 33 D2",
     nullptr, 0, nullptr };
-constexpr FnSpec kPermissionsContinuation{ "48 89 54 24 10 55 53 41 54 41 56 48 8D AC 24 18 FE FF FF 48 81 EC E8 02 00 00 4C 8B", nullptr, 0, nullptr };
+constexpr FnSpec kPermissionsContinuation{ "48 89 54 24 10 48 89 4C 24 08 55 53 56 57 48 8D AC 24 38 FE FF FF 48 81 EC C8 02 00 00 48 8B F1 48 8B FA", nullptr, 0, nullptr };
 constexpr FnSpec kQueueInstance{
-    "89 54 24 10 55 56 48 8D AC 24 28 FF FF FF 48 81 EC E8 01 00 00 48 8B 91 80 00 00 00", nullptr, 0, nullptr };
+    "89 54 24 10 55 56 41 57 48 8D AC 24 30 FF FF FF 48 81 EC E0 01 00 00 44 8B FA 48 8B F1 48 8B 91 80 00 00 00", nullptr, 0, nullptr };
 constexpr FnSpec kTearDown{
     "44 88 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 48 FB FF FF", nullptr, 0, nullptr };
 constexpr Check kBubbleChecks[] = {
@@ -100,7 +100,7 @@ constexpr Check kPlatformSpawnChecks[] = {
 };
 constexpr FnSpec kPlatformSpawn{ "48 89 5C 24 10 4C 89 4C 24 20 56 57 41 54", kPlatformSpawnChecks, std::size(kPlatformSpawnChecks), nullptr };
 constexpr Check kLiftCloseChecks[] = {
-    { 0x132, "FF 90 98 03 00 00", "layout changed at +0x132" },   // entity system vfunc 0x398: send event
+    { 0x0BC, "FF 90 98 03 00 00", "layout changed at +0x0bc" },   // entity system vfunc 0x398: send event
 };
 constexpr FnSpec kLiftClose{ "48 83 EC 58 48 8B 0D ?? ?? ?? ?? 4C 8B C2", kLiftCloseChecks, std::size(kLiftCloseChecks), nullptr };
 constexpr Check kLiftOpenChecks[] = {
@@ -113,13 +113,13 @@ constexpr FnSpec kLiftManagerClose{
 
 // ---- landing area (rc12, rc14, rc18, rc21) -----------------------------------------------------
 
-constexpr FnSpec kUnstowResult{ "40 55 53 41 57 48 8D AC 24 10 F8 FF FF 48 81 EC 20 09 00 00", nullptr, 0, nullptr };
+constexpr FnSpec kUnstowResult{ "40 55 53 41 56 48 8D AC 24 10 F8 FF FF 48 81 EC 20 09 00 00", nullptr, 0, nullptr };
 // Added: the unstow success path (context only in the doc, 0x05ED5010 in 4.10.196) is the one
 // writer of the deferred unstow id; the check pins its offset +0x318.
 constexpr Check kUnstowSuccessChecks[] = {
-    { 0x119, "49 89 BD 48 03 00 00", "layout changed at +0x119" },   // mov [r13+0x348], rdi
+    { 0x119, "49 89 BD 18 03 00 00", "layout changed at +0x119" },
 };
-constexpr FnSpec kUnstowSuccess{ "C5 F8 29 B4 24 40 05 00 00 C5 F8 10 B5 90 01 00 00 C5 F8 29 BC 24 30 05 00 00",
+constexpr FnSpec kUnstowSuccess{ "C5 F8 29 B4 24 70 05 00 00 C5 F8 10 B5 C0 01 00 00 C5 F8 29 BC 24 60 05 00 00",
                                  kUnstowSuccessChecks, std::size(kUnstowSuccessChecks), nullptr };
 constexpr FnSpec kReservingChanged{ "48 8B C4 55 56 48 8D A8 38 FF FF FF 48 81 EC C8 01 00 00 80 3D", nullptr, 0, nullptr };
 constexpr FnSpec kRespawnOnVehicleSpawned{ "40 55 53 56 57 41 55 48 8D AC 24 30 FF FF FF 48 81 EC E0 01 00 00", nullptr, 0, nullptr };

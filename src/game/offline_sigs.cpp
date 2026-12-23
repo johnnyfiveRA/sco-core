@@ -234,7 +234,7 @@ const char* AsopGateOpenExtra(const Image& img, const uint8_t* at, const SigReso
     return persisted && cmp && CheckedRip(img, cmp, 2, 6) == persisted ? nullptr : "cmp at +6 doesn't read asop.shard_persisted";
 }
 constexpr FnSpec kAsopGateOpen{
-    "89 9D C0 00 00 00 38 1D ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 48 8B 51 08 48 8D 8D C0 00 00 00 E8", nullptr, 0,
+    "89 8D C0 00 00 00 38 0D ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 48 8B 56 08 48 8D 8D C0 00 00 00 E8", nullptr, 0,
     AsopGateOpenExtra };
 
 const char* AsopGateValidationExtra(const Image& img, const uint8_t* at, const SigResolveContext& ctx) {
@@ -411,10 +411,11 @@ SigResult ResolveServiceStream(const Image& img, const SigResolveContext&) {
     int n = 0;
     for (const uint8_t* lea = FindLeaFrom(img, img.text, s, img.text.base); lea; lea = FindLeaFrom(img, img.text, s, TextAt(img, lea, 7, 0))) {
         uint8_t* fn = FunctionStart(img, lea);
-        if (!fn || !InText(img, fn, 12) || reinterpret_cast<uintptr_t>(fn) > reinterpret_cast<uintptr_t>(lea) ||
+        if (!fn || !InText(img, fn, 16) || reinterpret_cast<uintptr_t>(fn) > reinterpret_cast<uintptr_t>(lea) ||
             reinterpret_cast<uintptr_t>(lea) - reinterpret_cast<uintptr_t>(fn) > 0x200) continue;
         if (!BytesMatch(fn, "48 89 5C 24 18 48 89 54 24 10 55 56 57 41 54") &&
-            !BytesMatch(fn, "48 89 5C 24 20 55 56 41 56 48 83 EC 30")) continue;
+            !BytesMatch(fn, "48 89 5C 24 20 55 56 41 56 48 83 EC 30") &&
+            !BytesMatch(fn, "48 89 5C 24 18 55 56 57 41 56 41 57 48 83 EC 30")) continue;
         if (n < N) fns[n] = fn;
         ++n;
     }
@@ -450,13 +451,13 @@ SigResult ResolveRemoteConsoleBind(const Image& img, const SigResolveContext&) {
 // ---- hooks.cpp ---------------------------------------------------------------------------------
 
 constexpr Check kInstanceGroupChecks[] = {
-    { 0x59, "48 8B 0D",          "layout changed at +0x059" },   // mov rcx, [services manager]
-    { 0x7A, "48 8B 01 FF 50 18", "layout changed at +0x07a" },   // mov rax, [rcx]; call [rax+0x18]
+    { 0x41, "48 8B 0D",          "layout changed at +0x041" },
+    { 0x50, "48 8B 01 FF 50 18", "layout changed at +0x050" },
 };
 constexpr FnSpec kInstanceGroupQuery{
-    "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8D 6C 24 F0 48 81 EC 10 01 00 00 48 83 39 00 49 8B F8",
+    "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8D 6C 24 F0 48 81 EC 10 01 00 00 48 8B 01 48 8B F1 48 83 79 08 01 49 8B D8",
     kInstanceGroupChecks, std::size(kInstanceGroupChecks), nullptr };
-constexpr RipSpec kServicesManager{ "elevator.instance_group_query", 0x59, 3, 7 };
+constexpr RipSpec kServicesManager{ "elevator.instance_group_query", 0x41, 3, 7 };
 
 const char* EntitlementsExtra(const Image& img, const uint8_t* f, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return "invalid .rdata";
@@ -519,17 +520,17 @@ SigResult ResolveTakeoffCommand(const Image& img, const SigResolveContext&) {
     if (!usage) return SigFail("the g_ATC_requestTakeOff usage line isn't in .rdata");
     uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x15, usage);
     if (!lea) return SigFail("the g_ATC_requestTakeOff usage line isn't referenced");
-    const uint8_t* cmd = TextAt(img, lea, -0x1EA, 0x1B2);
+    const uint8_t* cmd = TextAt(img, lea, -0x1CD, 0x195);
     if (!cmd) return SigFail("the command would start outside .text");
     if (!BytesMatch(cmd, "40 55 53 48 8B EC 48 83 EC 78")) return SigFail("layout changed at +0x000");
     if (!BytesMatch(cmd + 0x72, "E8")) return SigFail("layout changed at +0x072");
     if (!BytesMatch(cmd + 0xA9, "E8")) return SigFail("layout changed at +0x0a9");
-    if (!BytesMatch(cmd + 0x1AD, "E8")) return SigFail("layout changed at +0x1ad");
+    if (!BytesMatch(cmd + 0x190, "E8")) return SigFail("layout changed at +0x190");
     return SigOk(cmd);
 }
 constexpr RipSpec kStringCtor{ "fleet.takeoff_command", 0x72, 1, 5 };
 constexpr RipSpec kStringDtor{ "fleet.takeoff_command", 0xA9, 1, 5 };
-constexpr RipSpec kRequestTakingOff{ "fleet.takeoff_command", 0x1AD, 1, 5 };
+constexpr RipSpec kRequestTakingOff{ "fleet.takeoff_command", 0x190, 1, 5 };
 
 // ---- dllmain.cpp: CSystem::Quit's fast-shutdown test ---------------------------------------------
 
@@ -539,10 +540,10 @@ SigResult ResolveQuitFastShutdown(const Image& img, const SigResolveContext& ctx
     constexpr const char* pattern =
         "49 8B 8E ?? ?? ?? ?? 48 85 C9 74 0A 48 8B 01 FF 50 10 85 C0 75 0E "
         "41 80 BE ?? ?? ?? ?? 00 0F 84";
-    const uint8_t* t = TextAt(img, q, 0x32D, rows::PatternBytes(pattern));
-    if (!t) return SigFail("CSystem::Quit +0x32d outside .text");
+    const uint8_t* t = TextAt(img, q, 0x31A, rows::PatternBytes(pattern));
+    if (!t) return SigFail("CSystem::Quit +0x31a outside .text");
     if (!BytesMatch(t, pattern))
-        return SigFail("CSystem::Quit's fast-shutdown test moved (+0x32d)");
+        return SigFail("CSystem::Quit's fast-shutdown test moved (+0x31a)");
     return SigOk(t);
 }
 
@@ -636,7 +637,7 @@ SigResult ResolveRegisterOcHierarchy(const Image& img, const SigResolveContext&)
     const size_t avail = static_cast<size_t>((img.text.base + img.text.size) - fn);
     const Section win{ const_cast<uint8_t*>(fn), avail < 0x40 ? avail : 0x40 };
     uint8_t* hit = nullptr;
-    if (FindPattern(win, "C6 40 22 00 4C 8B 41 10", &hit, 1) != 1)
+    if (FindPattern(win, "C6 40 0E 00 4C 8B 41 10", &hit, 1) != 1)
         return Missing();
     return SigOk(hit + 4);
 }
@@ -723,7 +724,7 @@ SigResult ResolveAiPriorityUnlock(const Image& img, const SigResolveContext&) {
     const size_t avail = static_cast<size_t>((img.text.base + img.text.size) - lea);
     const Section win{ const_cast<uint8_t*>(lea), avail < 0x200 ? avail : 0x200 };
     uint8_t* hit = nullptr;
-    if (FindPattern(win, "4D 85 FF 74 08 49 8B CF E8", &hit, 1) != 1)
+    if (FindPattern(win, "C7 46 08 FF FF FF FF B8 00 00 20 00 F0 4C 0F B1 3E", &hit, 1) != 1)
         return Missing();
     return SigOk(hit);
 }
@@ -776,14 +777,14 @@ SigResult ResolveSolarSystemFallback(const Image& img, const SigResolveContext&)
 SigResult ResolveReplicationModel(const Image& img, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
         return SigFail("invalid sections");
-    const uint8_t* str = BoundedCString(img, img.rdata, "CReplicationModel::ViewBindSolarSystemRoot");
+    const uint8_t* str = BoundedCString(img, img.rdata, "CReplicationModel::ViewBindAlwaysStreamedInEntities");
     if (!str) return Missing();
     const uint8_t* lea = BoundedRipLea(img, img.text, 0x4C, 0x8D, 0x05, str);
-    if (!lea || lea + 0x18 > img.text.base + img.text.size)
+    if (!lea || lea + 0x23 > img.text.base + img.text.size)
         return Missing();
-    // Expect `mov rcx, [rip + g_pReplicationModel]` (48 8B 0D rel32) at +0x11 after the string LEA.
-    const uint8_t* mov = lea + 0x11;
-    if (mov[0] != 0x48 || mov[1] != 0x8B || mov[2] != 0x0D)
+    // Expect `mov rax, [rip + g_pReplicationModel]` (48 8B 05 rel32) at lea + 0x1C after the string LEA.
+    const uint8_t* mov = lea + 0x1C;
+    if (mov[0] != 0x48 || mov[1] != 0x8B || mov[2] != 0x05)
         return Missing();
     const int32_t rel = *reinterpret_cast<const int32_t*>(mov + 3);
     const uint8_t* target = mov + 7 + rel;
@@ -860,7 +861,7 @@ SigResult ResolveCreatePlayerStreamingBubble(const Image& img, const SigResolveC
     return SigOk(hit + 2);
 }
 
-SigResult ResolveSetNodeNullGuard(const Image& img, const SigResolveContext&) {
+[[maybe_unused]] SigResult ResolveSetNodeNullGuard(const Image& img, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
         return SigFail("invalid sections");
     const uint8_t* str = BoundedCString(img, img.rdata, "m_pNode == nullptr;219;");
@@ -971,7 +972,7 @@ SigResult ResolveWorldBuilderUpdatePlanet(const Image& img, const SigResolveCont
         ? SigOk(target) : Missing();
 }
 
-SigResult ResolveResourceAddRefNullGuard(const Image& img, const SigResolveContext&) {
+[[maybe_unused]] SigResult ResolveResourceAddRefNullGuard(const Image& img, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
         return SigFail("invalid sections");
     const uint8_t* str = BoundedCString(img, img.rdata, "pEntry->m_refCount > 0;92;Trying to AddRef a released resource");
@@ -987,15 +988,42 @@ SigResult ResolveResourceAddRefNullGuard(const Image& img, const SigResolveConte
 SigResult ResolveSetLocalPlayerId(const Image& img, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size) || !InText(img, img.text.base, img.text.size))
         return SigFail("invalid sections");
-    const uint8_t* str = BoundedCString(img, img.rdata, "gEnv->IsClient();935;");
+    const uint8_t* str = BoundedCString(img, img.rdata, "SetLocalPlayerId");
     if (!str) return Missing();
-    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x0D, str);
-    if (!lea) return Missing();
-    const uint8_t* fn = FunctionStart(img, lea);
-    if (!fn || fn + 0x50 > img.text.base + img.text.size) return Missing();
-    const Section win{ const_cast<uint8_t*>(fn), 0x50 };
+    const uint8_t* lea = BoundedRipLea(img, img.text, 0x48, 0x8D, 0x05, str);
+    if (!lea || !InText(img, lea, 8) || lea[7] != 0xC3) return Missing();
+    const uintptr_t fnAddr = reinterpret_cast<uintptr_t>(lea);
+    uintptr_t alt = 0;
+    uint64_t preferredBase = 0;
+    const auto* dos = reinterpret_cast<const uint8_t*>(img.base);
+    uint32_t lfanew = 0;
+    memcpy(&lfanew, dos + 0x3C, sizeof(lfanew));
+    if (lfanew && lfanew + 0x38 <= img.size) {
+        memcpy(&preferredBase, dos + lfanew + 0x30, sizeof(preferredBase));
+        if (preferredBase) alt = static_cast<uintptr_t>(preferredBase) + (fnAddr - reinterpret_cast<uintptr_t>(img.base));
+    }
+    size_t foundOff = 0;
+    size_t matchCount = 0;
+    for (size_t off = 8; off + 8 <= img.rdata.size; off += 8) {
+        uint64_t slot = 0;
+        memcpy(&slot, img.rdata.base + off, sizeof(slot));
+        if (slot == fnAddr || (alt && slot == alt)) {
+            ++matchCount;
+            foundOff = off;
+        }
+    }
+    if (matchCount != 1) return Missing();
+    uint64_t stepSlot = 0;
+    memcpy(&stepSlot, img.rdata.base + foundOff - 8, sizeof(stepSlot));
+    uintptr_t stepFn = static_cast<uintptr_t>(stepSlot);
+    if (!InText(img, reinterpret_cast<const uint8_t*>(stepFn), 0x30)) {
+        if (!preferredBase) return Missing();
+        stepFn = stepFn - static_cast<uintptr_t>(preferredBase) + reinterpret_cast<uintptr_t>(img.base);
+    }
+    if (!InText(img, reinterpret_cast<const uint8_t*>(stepFn), 0x30)) return Missing();
+    const Section win{ const_cast<uint8_t*>(reinterpret_cast<const uint8_t*>(stepFn)), 0x30 };
     uint8_t* hit = nullptr;
-    if (FindPattern(win, "48 8B 57 10 48 8B 01 FF 50 58", &hit, 1) != 1) return Missing();
+    if (FindPattern(win, "48 8B 51 10 49 8B C8 49 8B 00 FF 50 58", &hit, 1) != 1) return Missing();
     return SigOk(hit);
 }
 
@@ -1067,7 +1095,8 @@ SigResult ResolvePlayerSessionInit(const Image& img, const SigResolveContext&) {
     if (!lea) return Missing();
     const uint8_t* fn = FunctionStart(img, lea);
     if (!fn || !InText(img, fn, 16)) return Missing();
-    if (!BytesMatch(fn, "40 55 48 8D 6C 24 A9"))
+    if (!BytesMatch(fn, "40 55 48 8D 6C 24 A9") &&
+        !BytesMatch(fn, "48 89 5C 24 18 55 48 8D 6C 24 A9"))
         return SigFail("CPlayerSessionManager_Deprecated::Init prologue changed");
     return SigOk(fn);
 }
@@ -1105,14 +1134,14 @@ SigResult ResolvePlayerAccountDtor(const Image& img, const SigResolveContext&) {
     const uint8_t* fn = FunctionStart(img, lea);
     if (!fn) return Missing();
     const size_t avail = static_cast<size_t>((img.text.base + img.text.size) - fn);
-    const Section win{ const_cast<uint8_t*>(fn), avail < 0x350 ? avail : 0x350 };
+    const Section win{ const_cast<uint8_t*>(fn), avail < 0x450 ? avail : 0x450 };
     uint8_t* hit = nullptr;
     if (FindPattern(win,
-            "E8 ?? ?? ?? ?? 49 8D 4F 28 4C 8D 45 60 48 8D 55 90 E8 ?? ?? ?? ?? 48 8D 4D 70 E8",
+            "E8 ?? ?? ?? ?? 49 8D 4F 18 4C 8D 85 ?? ?? ?? ?? 48 8D 55 90 E8 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? E8",
             &hit, 1) != 1) {
         return Missing();
     }
-    const uint8_t* dtor = CheckedRip(img, hit + 26, 1, 5);
+    const uint8_t* dtor = CheckedRip(img, hit + 32, 1, 5);
     if (!dtor || !InText(img, dtor, 0x30)) return Missing();
     if (dtor[0x22] != 0xE8 || !CheckedRip(img, dtor + 0x22, 1, 5))
         return SigFail("SPlayerAccount dtor ~CryString call moved");
@@ -1138,9 +1167,9 @@ SigResult ResolveEntityGraphDbGetter(const Image& img, const SigResolveContext&)
         cur = lea + 7;
         const uint8_t* fn = FunctionStart(img, lea);
         if (!fn || !InText(img, fn, 0x50)) continue;
-        if (!BytesMatch(fn, "48 89 54 24 10 55 53 57 41 54 48 8D AC 24")) continue;
-        if (fn[0x3C] != 0xE8) continue;
-        const uint8_t* getter = CheckedRip(img, fn + 0x3C, 1, 5);
+        if (!BytesMatch(fn, "48 89 54 24 10 55 53 56 57 41 54 48 8D AC 24")) continue;
+        if (fn[0x3D] != 0xE8) continue;
+        const uint8_t* getter = CheckedRip(img, fn + 0x3D, 1, 5);
         if (!getter || !InText(img, getter, 21) || !BytesMatch(getter, kServiceGetterPattern)) continue;
         if (matched != getter) {
             matched = getter;
@@ -1227,6 +1256,7 @@ constexpr const char* kSocialGroup[] = {
     "offline.social_group.13", "offline.social_group.14", "offline.social_group.15", "offline.social_group.16",
     "offline.social_group.17", "offline.social_group.18", "offline.social_group.19", "offline.social_group.20",
     "offline.social_group.21", "offline.social_group.22", "offline.social_group.23", "offline.social_group.24",
+    "offline.social_group.25",
     "offline.services_env",
 };
 constexpr const char* kStreams[] = {
@@ -1344,13 +1374,12 @@ extern const SigDef kOfflineSignatures[] = {
     { "offline.mission_player_join_shard",         nullptr, 0, 0, ResolveMissionPlayerShard<kStrJoinShard>, {} },
     { "offline.mission_player_leave_shard",        nullptr, 0, 0, ResolveMissionPlayerShard<kStrLeaveShard>, {} },
     { "offline.create_player_streaming_bubble",    nullptr, 0, 0, ResolveCreatePlayerStreamingBubble, {} },
-    { "offline.set_node_null_guard",               nullptr, 0, 0, ResolveSetNodeNullGuard, {} },
+    // offline.set_node_null_guard and offline.resource_addref_null_guard removed: PTU-only CRY_ASSERT functions inlined in LIVE 5.0.205.
     { "offline.wait_client_player",                nullptr, 0, 0, ResolveWaitClientTimeout<kStrWaitClientPlayer>, {} },
     { "offline.wait_client_actor",                 nullptr, 0, 0, ResolveWaitClientTimeout<kStrWaitClientActor>, {} },
     { "offline.wait_gamerules_spawning_module",    nullptr, 0, 0, ResolveWaitGameRulesSpawningModule, {} },
     { "offline.init_action_map_client_player",     nullptr, 0, 0, ResolveInitActionMapClientPlayer, {} },
     { "offline.set_local_player_id",               nullptr, 0, 0, ResolveSetLocalPlayerId, {} },
-    { "offline.resource_addref_null_guard",        nullptr, 0, 0, ResolveResourceAddRefNullGuard, {} },
     { "offline.worldbuilder_update_planet",        nullptr, 0, 0, ResolveWorldBuilderUpdatePlanet, {} },
     { "offline.establish_context_geid",            nullptr, 0, 0, ResolveEstablishContextGeid, {} },
     { "offline.loading_screen_flag",               nullptr, 0, 0, ResolveLoadingScreenFlag, {} },
@@ -1378,6 +1407,7 @@ extern const SigDef kOfflineSignatures[] = {
     SCO_SG(1),  SCO_SG(2),  SCO_SG(3),  SCO_SG(4),  SCO_SG(5),  SCO_SG(6),  SCO_SG(7),  SCO_SG(8),
     SCO_SG(9),  SCO_SG(10), SCO_SG(11), SCO_SG(12), SCO_SG(13), SCO_SG(14), SCO_SG(15), SCO_SG(16),
     SCO_SG(17), SCO_SG(18), SCO_SG(19), SCO_SG(20), SCO_SG(21), SCO_SG(22), SCO_SG(23), SCO_SG(24),
+    SCO_SG(25),
     { "offline.services_env",               nullptr, 0, 0, ResolveRip<kServicesEnv>, { "offline.social_group.1" } },
     { "offline.service_stream.presence",    nullptr, 0, 0, ResolveServiceStream<kPresence, 1, 1>, {} },
     { "offline.service_stream.analytics",   nullptr, 0, 0, ResolveServiceStream<kAnalytics, 1, 1>, {} },

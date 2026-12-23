@@ -91,7 +91,7 @@ bool LocalPlayer(uintptr_t& actor, uintptr_t& entity, uint64_t& actorId) {
     if (!g_ready) return false;
     const uintptr_t mgr = *g_addrs.clientMgr;
     if (!mgr) return false;
-    const uintptr_t sub = Rd<uintptr_t>(mgr + 0xF0);
+    const uintptr_t sub = Rd<uintptr_t>(mgr + 0xE0);
     if (!sub) return false;
     const uintptr_t info = VCall<uintptr_t>(sub, 0x2E8);
     if (!info) return false;

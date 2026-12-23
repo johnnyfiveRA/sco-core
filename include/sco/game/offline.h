@@ -75,7 +75,7 @@ constexpr size_t kAsopGateValidationJne = 7;
 //   slot 0x70 (social API) and within 0x50 by slot 0xB0 (same group), in address order; all load
 //   the same global. sc-offline repoints the rel32 at +3 to its stand-in.
 // offline.services_env: that global (RIP target of social_group.1).
-constexpr int    kSocialGroupSites = 24;   // 5.0 PTU
+constexpr int    kSocialGroupSites = 25;   // 5.0.205
 constexpr size_t kEnvServicesSlot  = 0x18; // env -> services (checked by the scan)
 constexpr size_t kSocialApiSlot    = 0xA0; // services -> social API (checked by the scan)
 constexpr size_t kSameGroupSlot    = 0xB8; // social API -> same group (checked by the scan)

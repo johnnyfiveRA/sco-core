@@ -27,21 +27,20 @@ namespace {
 
 
 constexpr const char* kGetItemPorts =
-    "48 89 6C 24 20 56 57 41 54 41 55 41 57 48 83 EC 20 4C 8B 91 98 00 00 00 45 33 ED 48 8B 81 A0 00 00 00 45 0F B6 F9 49 2B C2";
+    "48 89 6C 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 20 4C 8B 91 88 00 00 00 45 33 ED 48 8B 81 90 00 00 00 45 0F B6 F9 49 2B C2";
 constexpr const char* kPortIsValid =
-    "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B F1 48 89 44 24 40 48 8D 99 F0 04 00 00 E8 ?? ?? ?? ?? 8B 78 18";
+    "48 89 5C 24 18 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B F9 48 89 44 24 40 48 8D 99 A0 04 00 00 E8 ?? ?? ?? ?? 8B 50 18 39 53 08 75 05 FE 43 0C";
 constexpr const char* kPortItemHandle =
-    "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B FA 48 89 44 24 40 48 8D 99 F0 04 00 00 48 8B E9 E8";
+    "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B FA 48 89 44 24 40 48 8D 99 A0 04 00 00 48 8B F1 E8";
 constexpr const char* kHandleValid =
-    "48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 48 8B 39 4C 8B F1 48 85 FF 0F 84 ?? ?? ?? ?? 48 89 5C 24 30 48 B8 FF FF FF FF FF FF 00 00";
+    "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 19 48 8B F1 48 85 DB 0F 84 ?? ?? ?? ?? 48 B8 FF FF FF FF FF FF 00 00";
 constexpr const char* kUnequipItem =
-    "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D9 48 81 EC C0 00 00 00 48 83 7A 58 00 4C 8B EA 4C 8B F9 75 0C 48 8D 0D";
+    "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC D8 00 00 00 4C 8B 72 58 4C 8D 81 48 01 00 00 4C 8B E2 4C 8B CA 48 8D 55 D7";
 
 // The three sibling port accessors (each takes the port's lock, then asks the attached entity for
 // one component by label). rel32 operands wild.
 constexpr const char* kPortAccessor =
-    "40 53 56 57 48 83 EC 30 48 8D 05 ?? ?? ?? ?? 48 8B F1 48 89 44 24 50 48 8D 99 F0 04 00 00 E8 ?? ?? ?? ?? 8B 78 18 83 FF FF 75 0C "
-    "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 39 7B 18";
+    "40 53 57 48 83 EC 38 48 8D 05 ?? ?? ?? ?? 48 8B F9 48 89 44 24 50 48 8D 99 A0 04 00 00 E8 ?? ?? ?? ?? 8B 50 18 39 53 08 75 05 FE 43 0C";
 constexpr size_t kAccessorScan = 0x100;   // how far into an accessor its label load is looked for
 
 bool InImage(const Image& img, const uint8_t* p, size_t n) {
@@ -97,7 +96,7 @@ SigResult ResolvePortGetContainer(const Image& img, const SigResolveContext&) { 
 // Inside the UnequipItem implementation: the registration of the container's component type id.
 //   mov ecx,0FFFFh; mov rax,[rbx]; mov rdi,[rax+390h]
 //   movzx eax, word ptr [cache]; cmp ax,cx; jne ..; mov rcx,[resolver]; lea r8,[label]
-constexpr size_t kUnequipTypeCode = 0x2FE;
+constexpr size_t kUnequipTypeCode = 0x2E0;
 constexpr const char* kTypeCode =
     "B9 FF FF 00 00 48 8B 03 48 8B B8 90 03 00 00 0F B7 05 ?? ?? ?? ?? 66 3B C1 75 ?? 48 8B 0D ?? ?? ?? ?? 4C 8D 05 ?? ?? ?? ??";
 constexpr size_t kTypeCodeBytes = 0x29;

@@ -33,14 +33,14 @@ const char* OpenExtra(const Image& img, const uint8_t* f, const SigResolveContex
 }
 
 constexpr Check kOpenChecks[] = {
-    { 0x024, "38 1D ?? ?? ?? ??",     "layout changed at +0x024" },   // cmp [IsShardPersisted], bl
-    { 0x17C, "48 89 86 38 0A 00 00",  "layout changed at +0x17c" },   // added: mov [rsi+0xA38], rax (kiosk user handle)
-    { 0x263, "48 8B 9E 68 0A 00 00",  "layout changed at +0x263" },   // added: mov rbx, [rsi+0xA68] (kiosk ATC id)
-    { 0x6C7, "48 8B 7D 80",           "layout changed at +0x6c7" },   // mov rdi, [rbp-0x80] (ATC handle)
-    { 0xA0F, "89 BE 58 0A 00 00",     "layout changed at +0xa0f" },   // added: mov [rsi+0xA58], edi (location id)
-    { 0xA15, "E9 ?? ?? ?? ??",        "layout changed at +0xa15" },   // patch site
-    { 0xA1A, "80 3D ?? ?? ?? ?? 00",  "layout changed at +0xa1a" },   // client half: cmp byte [client gate], 0
-    { 0xAC9, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ??", "layout changed at +0xac9" }, // client actor lookup
+    { 0x024, "38 0D ?? ?? ?? ??",     "layout changed at +0x024" },
+    { 0x17C, "48 89 86 08 0A 00 00",  "layout changed at +0x17c" },
+    { 0x263, "48 8B 9E 38 0A 00 00",  "layout changed at +0x263" },
+    { 0x6C7, "48 8B 7D 80",           "layout changed at +0x6c7" },
+    { 0xA0F, "89 BE 28 0A 00 00",     "layout changed at +0xa0f" },
+    { 0xA15, "E9 ?? ?? ?? ??",        "layout changed at +0xa15" },
+    { 0xA1A, "80 3D ?? ?? ?? ?? 00",  "layout changed at +0xa1a" },
+    { 0xAC9, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ??", "layout changed at +0xac9" },
 };
 constexpr FnSpec kOpen{ "48 89 54 24 10 55 53 56 57 41 55 41 56 48 8D 6C 24 88",
                         kOpenChecks, std::size(kOpenChecks), OpenExtra };
@@ -53,7 +53,7 @@ const char* GateOpenExtra(const Image& img, const uint8_t* at, const SigResolveC
     const uint8_t* gate = rows::TextAt(img, ctx.Sig("asop.on_request_open"), 0x1E, 1);
     return gate && at == gate ? nullptr : "not at asop.on_request_open+0x1e";
 }
-constexpr FnSpec kGateOpen{ "89 9D C0 00 00 00 38 1D ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 48 8B 51 08 48 8D 8D C0 00 00 00 E8",
+constexpr FnSpec kGateOpen{ "89 8D C0 00 00 00 38 0D ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 48 8B 56 08 48 8D 8D C0 00 00 00 E8",
                             nullptr, 0, GateOpenExtra };
 
 // Shard gate, site 2: inside the remote-method validation that the Deliver handler calls at +0xC3.
@@ -72,14 +72,14 @@ constexpr FnSpec kGateValidation{ "80 3D ?? ?? ?? ?? 00 75 ?? 48 8D 45 80 C7 45 
 // ---- list (rc4, rc15) --------------------------------------------------------------------------
 
 constexpr Check kFetchVehiclesChecks[] = {
-    { 0x057, "4C 8D 05 ?? ?? ?? ??", "layout changed at +0x057" },   // lea r8, ["OnRequestFetchVehicles"]
+    { 0x052, "4C 8D 05 ?? ?? ?? ??", "layout changed at +0x052" },
 };
-constexpr FnSpec kFetchVehicles{ "48 89 54 24 10 48 89 4C 24 08 55 53 57 41 55 41 56 48 8D AC 24 F0 FA FF FF 48 81 EC 10 06 00 00",
+constexpr FnSpec kFetchVehicles{ "48 89 4C 24 08 55 53 57 41 54 41 56 48 8D AC 24 10 FB FF FF 48 81 EC F0 05 00 00",
                                  kFetchVehiclesChecks, std::size(kFetchVehiclesChecks), nullptr };
-constexpr FnSpec kSetDataList{ "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 50 48 8B F2 4C 8B F1",
+constexpr FnSpec kSetDataList{ "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 50 48 8B FA 48 8B E9 E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 44 24 70 48 8D 9D 88 00 00 00",
                                nullptr, 0, nullptr };
 constexpr FnSpec kSetDeliveredOrClaimed{
-    "48 89 5C 24 18 4C 89 4C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 00 FD FF FF 48 81 EC", nullptr, 0, nullptr };
+    "4C 89 4C 24 20 4C 89 44 24 18 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 F8 FC FF FF 48 81 EC 08 04 00 00 48 8D 05 ?? ?? ?? ?? 4D 8B E0 48 89 85 50 03 00 00 48 8D B9 88 00 00 00", nullptr, 0, nullptr };
 constexpr FnSpec kSetRetrieved{
     "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8D AC 24 50 FE FF FF 48 81 EC B0 02 00 00 48 8D 05 ?? ?? ?? ??",
     nullptr, 0, nullptr };
@@ -117,8 +117,8 @@ constexpr FnSpec kDeliverSecond{ "4C 89 4C 24 20 55 53 56 41 54 41 55 48 8D AC 2
 
 // Fleet manager retrieve: only read for the ATC component getter called at +0xDD.
 constexpr Check kFleetRetrieveChecks[] = {
-    { 0x0C7, "49 8B 95 68 0A 00 00", "layout changed at +0x0c7" },   // mov rdx, [r13+0xA68]
-    { 0x0DD, "E8 ?? ?? ?? ??",       "layout changed at +0x0dd" },   // call GetATCComponent
+    { 0x0C7, "49 8B 95 38 0A 00 00", "layout changed at +0x0c7" },
+    { 0x0DD, "E8 ?? ?? ?? ??",       "layout changed at +0x0dd" },
 };
 constexpr FnSpec kFleetRetrieve{
     "48 89 54 24 10 55 53 41 55 41 57 48 8D AC 24 18 FE FF FF 48 81 EC F8 02 00 00 4C 8B FA 4C 8B E9",
@@ -128,32 +128,30 @@ constexpr RipSpec kAtcGetComponent{ "asop.fleet_retrieve", 0x0DD, 1, 5 };
 // ---- retrieve (rc17) ---------------------------------------------------------------------------
 
 constexpr Check kRequestVehicleChecks[] = {
-    { 0x12C, "4D 8B 87 98 0A 00 00", "layout changed at +0x12c" },   // mov r8, [r15+0xA98]
-    { 0x213, "49 8B 87 98 0A 00 00", "layout changed at +0x213" },   // mov rax, [r15+0xA98]
-    { 0x643, "49 89 BF 98 0A 00 00", "layout changed at +0x643" },   // mov [r15+0xA98], rdi
+    { 0x12C, "4D 8B 87 68 0A 00 00", "layout changed at +0x12c" },
+    { 0x213, "49 8B 87 68 0A 00 00", "layout changed at +0x213" },
+    { 0x62E, "49 89 BF 68 0A 00 00", "layout changed at +0x62e" },
 };
-constexpr FnSpec kRequestVehicle{ "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D0 48 81 EC 30 01 00 00 4C 8B F9 48 8B FA 33 F6 4D 8B E0 89 75 70 48 8B 0D ?? ?? ?? ?? 49 8B 97 68 0A 00 00",
+constexpr FnSpec kRequestVehicle{ "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 D0 48 81 EC 30 01 00 00 4C 8B F9 48 8B FA 33 F6 4D 8B E0 89 75 70 48 8B 0D ?? ?? ?? ?? 49 8B 97 38 0A 00 00",
                                   kRequestVehicleChecks, std::size(kRequestVehicleChecks), nullptr };
 
 // ---- claim timeout (rc5) -----------------------------------------------------------------------
 
 constexpr Check kPendingChecks[] = {
-    { 0x098, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x098" },   // mov rcx, [config manager]
-    { 0x0A6, "E8 ?? ?? ?? ??",       "layout changed at +0x0a6" },   // call GetConfig<SInsuranceComponentConfig>
-    { 0x0BB, "44 8B 70 48",          "layout changed at +0x0bb" },   // mov r14d, [rax+0x48] (kInsuranceRequestTimeout)
-    { 0x0BF, "8B 40 70",             "layout changed at +0x0bf" },   // mov eax, [rax+0x70] (kInsuranceTimeout)
-    { 0x251, "E8 ?? ?? ?? ??",       "layout changed at +0x251" },   // second GetConfig<SInsuranceComponentConfig> call
+    { 0x04E, "48 8B 0D ?? ?? ?? ??", "layout changed at +0x04e" },
+    { 0x058, "48 8B 05 ?? ?? ?? ??", "layout changed at +0x058" },
+    { 0x097, "FF 50 48",             "layout changed at +0x097" },
+    { 0x0A3, "44 8B 60 70",          "layout changed at +0x0a3" },
 };
-constexpr FnSpec kPending{ "48 8B C4 48 89 58 08 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 58 FA FF FF 48 81 EC 70 06 00 00", kPendingChecks, std::size(kPendingChecks), nullptr };
+constexpr FnSpec kPending{ "48 8B C4 55 41 55 48 8D A8 68 FE FF FF 48 81 EC 88 02 00 00 80 3D ?? ?? ?? ?? 00 4C 8B E9",
+                           kPendingChecks, std::size(kPendingChecks), nullptr };
 SigResult ResolveInsuranceConfig(const Image& img, const SigResolveContext& ctx) {
     const uint8_t* fn = ctx.Sig("insurance.update_pending_requests");
     if (!fn) return SigFail("source row missing");
-    const uint8_t* call = rows::TextAt(img, fn, 0x0A6, 5);
-    if (!call || call[0] != 0xE8) return SigFail("GetConfig call missing at +0x0a6");
-    const uint8_t* getter = rows::CheckedRip(img, call, 1, 5);
-    const uint8_t* load = rows::TextAt(img, getter, 0x004, 7);
-    if (!load || !BytesMatch(load, "48 8B 05 ?? ?? ?? ??")) return SigFail("cached config load missing in GetConfig");
+    const uint8_t* load = rows::TextAt(img, fn, 0x058, 7);
+    if (!load || !BytesMatch(load, "48 8B 05 ?? ?? ?? ??")) return SigFail("cached config load missing at +0x058");
     const uint8_t* target = rows::CheckedRip(img, load, 3, 7);
+    if (!target) return SigFail("cached config RIP target invalid");
     return rows::InImage(img, target, sizeof(uintptr_t)) ? SigOk(target) : SigFail("cached config outside image");
 }
 
@@ -162,7 +160,7 @@ SigResult ResolveInsuranceConfig(const Image& img, const SigResolveContext& ctx)
 constexpr Check kSubscribeChecks[] = {
     { 0x083, "8B 05 ?? ?? ?? ??", "layout changed at +0x083" },   // mov eax, [fetch event id]
 };
-constexpr FnSpec kSubscribe{ "40 55 53 56 57 41 57 48 8B EC 48 83 EC 70 48 8B F1 48 81 C1 C0 01 00 00",
+constexpr FnSpec kSubscribe{ "40 55 53 56 57 41 57 48 8B EC 48 83 EC 70 48 8B F1 48 81 C1 B0 01 00 00",
                              kSubscribeChecks, std::size(kSubscribeChecks), nullptr };
 constexpr RipSpec kFetchEventId{ "asop.provider_subscribe", 0x083, 2, 6 };
 constexpr FnSpec kFetchSender{
@@ -170,16 +168,16 @@ constexpr FnSpec kFetchSender{
     nullptr, 0, nullptr };
 constexpr FnSpec kContextSender{ "40 55 41 56 41 57 48 8B EC 48 83 EC 70 4C 8B F2 4C 8B F9", nullptr, 0, nullptr };
 constexpr FnSpec kMobiglasSender{ "48 89 5C 24 20 56 57 41 57 48 83 EC 60 48 8B F1", nullptr, 0, nullptr };
-constexpr FnSpec kInteractionTrigger{ "40 55 41 55 41 57 48 8D 6C 24 A0 48 81 EC 60 01 00 00 4C 8B 81 D8 00 00 00",
+constexpr FnSpec kInteractionTrigger{ "40 55 41 56 41 57 48 8D 6C 24 A0 48 81 EC 60 01 00 00 4C 8B 81 C8 00 00 00",
                                       nullptr, 0, nullptr };
-constexpr FnSpec kSetStored{ "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A0 00 00 00 48 8D 05 ?? ?? ?? ?? 4D 8B E9 48 89 45 5F 48 8D 99 88 00 00 00", nullptr, 0, nullptr };
+constexpr FnSpec kSetStored{ "48 89 5C 24 18 48 89 7C 24 20 55 41 54 41 55 41 56 41 57 48 8D 6C 24 D1 48 81 EC A0 00 00 00 48 8D 05 ?? ?? ?? ?? 4D 8B E9 48 89 45 5F 48 8D 99 88 00 00 00", nullptr, 0, nullptr };
 
-// Landed-vehicle (stow-context) machinery of the ASOP list builder, 5.0.204:
+// Landed-vehicle (stow-context) machinery of the ASOP list builder, 5.0.205:
 // the getter fills the builder's location-inventory vector (empty offline -> no entry ever
 // carries stow state -> rows stay "Awaiting Delivery"), the dtor frees it. Both are hooked by
 // the mod to inject fabricated 0x28-B records for stored ships (stow injection, playtest 10).
-constexpr FnSpec kLocInvGetter{ "4C 89 44 24 18 55 53 57 41 54 41 55 41 56 48 8D 6C 24 D1 48 81 EC B8 00 00 00 80 3A 01", nullptr, 0, nullptr };
-constexpr FnSpec kLocInvDtor{ "40 53 48 83 EC 30 48 8B D9 48 8B 09 48 85 C9 74 5D 48 8B 53 10 48 B8 67 66 66 66 66 66 66 66 48 2B D1 48 F7 EA 48 C1 FA 04 48 8B C2 48 C1 E8 3F 48 03 D0 48 8D 14 92 48 C1 E2 03 48 81 FA 00 10 00 00 72 18 48 8B 41 F8 48 83 C2 27 48 2B C8 48 83 E9 08 48 83 F9 1F 77 1B 48 8B C8 E8 BF B1 37", nullptr, 0, nullptr };
+constexpr FnSpec kLocInvGetter{ "4C 89 44 24 18 55 53 57 41 54 41 55 41 56 48 8D 6C 24 D1 48 81 EC B8 00 00 00 45 33 E4 4D 8B F0 4C 89 21 48 8B DA 4C 89 61 08 48 8B F9 4C 89 61 10 80 3A 01", nullptr, 0, nullptr };
+constexpr FnSpec kLocInvDtor{ "40 53 48 83 EC 30 48 8B D9 48 8B 09 48 85 C9 74 5D 48 8B 53 10 48 B8 67 66 66 66 66 66 66 66 48 2B D1 48 F7 EA 48 C1 FA 04 48 8B C2 48 C1 E8 3F 48 03 D0 48 8D 14 92 48 C1 E2 03 48 81 FA 00 10 00 00 72 18 48 8B 41 F8 48 83 C2 27 48 2B C8 48 83 E9 08 48 83 F9 1F 77 1B 48 8B C8 E8 DF 48 74", nullptr, 0, nullptr };
 
 }  // namespace
 

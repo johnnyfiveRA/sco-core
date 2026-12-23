@@ -41,8 +41,8 @@ constexpr size_t kEntitySkipAddSlot     = 0x430;
 // build.camera_fields: teleport.to_camera + 0x17A, where the game reads the camera it teleports to
 //   (actor + 0x208, checked by teleport.to_camera at +0x151). The checks pin the field offsets:
 //   position (three doubles) at kCameraPosition, rotation (x, y, z, w floats) at kCameraRotation.
-constexpr size_t kCameraPosition = 0x6E78;   // 5.0 PTU (0x6D20 before)
-constexpr size_t kCameraRotation = 0x6E90;   // 5.0 PTU (0x6D38 before)
+constexpr size_t kCameraPosition = 0x6D90;   // 5.0.205 (0x6E78 in 5.0 PTU, 0x6D20 before)
+constexpr size_t kCameraRotation = 0x6DA8;   // 5.0.205 (0x6E90 in 5.0 PTU, 0x6D38 before)
 
 // missions.settings: the mission settings global checked before the "[EVMissionManager] Spawn
 //   Mission Request" log line (sc-offline sets its +0xC flag).

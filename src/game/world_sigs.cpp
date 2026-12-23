@@ -112,12 +112,12 @@ SigResult ResolveRayTag(const Image& img, const SigResolveContext&) {
 }
 
 bool GroundRaySite(const Image& img, const uint8_t* L) {
-    const uint8_t* begin = Offset(img, img.text, L, 0xBF, 0, 0xBF + 0xF5);
-    if (!begin || !BytesMatch(L - 0xBF, "48 8B 3D") || !BytesMatch(L - 0x4A, "48 8B 98 F0 01 00 00")
-        || !BytesMatch(L + 0x07, "C7 85 8C 00 00 00 01 01 00 00") || !BytesMatch(L + 0x25, "48 C7 85 90 00 00 00 0F 02 00 00")
-        || !BytesMatch(L + 0x7C, "FF 50 48 41 B8 1E 00 00 00") || !BytesMatch(L + 0x96, "FF D3") || !BytesMatch(L + 0xEE, "33 D2 E8"))
+    const uint8_t* begin = Offset(img, img.text, L, 0xBF, 0, 0xBF + 0xF9);
+    if (!begin || !BytesMatch(L - 0xBF, "48 8B 3D") || !BytesMatch(L - 0x42, "48 8B 98 F0 01 00 00")
+        || !BytesMatch(L + 0x07, "C7 85 9C 00 00 00 01 01 00 00") || !BytesMatch(L + 0x26, "48 C7 85 A0 00 00 00 0F 02 00 00")
+        || !BytesMatch(L + 0x80, "FF 50 48 41 B8 1E 00 00 00") || !BytesMatch(L + 0x9A, "FF D3") || !BytesMatch(L + 0xF2, "33 D2 E8"))
         return false;
-    const uint8_t* release = CheckedRip(img, TextAt(img, L, 0xF0, 5), 1, 5);
+    const uint8_t* release = CheckedRip(img, TextAt(img, L, 0xF4, 5), 1, 5);
     return InText(img, release, 0x14) && BytesMatch(release, "48 8B D1 48 8B 0D ?? ?? ?? ?? 48 8B 01 48 FF A0 58 02 00 00")
         && CheckedRip(img, TextAt(img, release, 3, 7), 3, 7) && CheckedRip(img, TextAt(img, release, 3, 7), 3, 7) == CheckedRip(img, TextAt(img, L, -0xBF, 7), 3, 7);
 }
@@ -136,7 +136,7 @@ SigResult ResolvePhysWorld(const Image& img, const SigResolveContext& ctx) {   /
     const uint8_t* g = CheckedRip(img, source, 3, 7);
     return g && InImage(img, g) ? SigOk(g) : SigFail("RIP target outside the image");
 }
-constexpr rows::RipSpec kReleaseGrid{ "build.ground_ray", 0xF0, 1, 5 };                     // call release grid
+constexpr rows::RipSpec kReleaseGrid{ "build.ground_ray", 0xF4, 1, 5 };                     // call release grid
 
 // ---- build: entity vtable (build.cpp EntitySlotsOk / RaySlotsOk) ------------------------------
 
@@ -163,10 +163,10 @@ const uint8_t* SlotTarget(const Image& img, const uint8_t* entry) {
 }
 
 constexpr struct { size_t slot; const char* bytes; const char* why; } kEntitySlots[] = {
-    { kEntitySetPositionSlot, "48 83 EC 38 44 88 4C 24 20 41 83 C8 02 41 B9 02 00 00 00 E8", "slot 0x2b0 changed" },
-    { kEntitySetRotationSlot, "48 83 EC 38 44 88 4C 24 20 41 83 C8 04 41 B9 02 00 00 00 E8", "slot 0x2c0 changed" },
-    { kEntityGetRotationSlot, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 48 8B D9 41 0F B6 F8", "slot 0x2c8 changed" },
-    { kEntityRayProxySlot,    "48 89 5C 24 08 57 48 83 EC 20 48 83 B9 90 02 00 00 00 48 8B FA 48 8B D9", "slot 0x208 changed" },
+    { kEntitySetPositionSlot, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8D 6C 24 D0 48 81 EC 30 01 00 00", "slot 0x2b0 changed" },
+    { kEntitySetRotationSlot, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8D 6C 24 D0 48 81 EC 30 01 00 00", "slot 0x2c0 changed" },
+    { kEntityGetRotationSlot, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 48 8B D9 41 0F B6 F0", "slot 0x2c8 changed" },
+    { kEntityRayProxySlot,    "40 53 48 83 EC 20 48 8B 89 80 02 00 00 48 8B DA 48 8B 01 FF 50 48 48 8B", "slot 0x208 changed" },
     { kEntitySkipAddSlot,     "48 89 5C 24 08 57 48 83 EC 20 41 0F B6 D8 48 8B FA E8 ?? ?? ?? ?? 48 85 C0 74 12 41 B1 01", "slot 0x430 changed" },
 };
 
@@ -198,19 +198,19 @@ SigResult ResolveEntitySlot(const Image& img, const SigResolveContext& ctx) {
 // ---- build: the camera build mode aims with (build.cpp Target) --------------------------------
 
 constexpr rows::Check kCameraChecks[] = {
-    { 0x000, "C5 F8 10 80 78 6E 00 00", "camera position x, y aren't at +0x6e78" },      // vmovups xmm0, [rax+pos]
-    { 0x008, "C5 FA 10 B0 9C 6E 00 00", "camera rotation w isn't at +0x6e9c" },          // vmovss xmm6, [rax+rot+0xC]
-    { 0x010, "C5 FA 10 B8 90 6E 00 00", "camera rotation x isn't at +0x6e90" },          // vmovss xmm7, [rax+rot]
-    { 0x018, "C5 7A 10 80 94 6E 00 00", "camera rotation y isn't at +0x6e94" },          // vmovss xmm8, [rax+rot+4]
-    { 0x020, "C5 FB 10 88 88 6E 00 00", "camera position z isn't at +0x6e88" },          // vmovsd xmm1, [rax+pos+0x10]
-    { 0x031, "C5 7A 10 88 98 6E 00 00", "camera rotation z isn't at +0x6e98" },          // vmovss xmm9, [rax+rot+8]
+    { 0x000, "C5 F8 10 80 90 6D 00 00", "camera position x, y aren't at +0x6d90" },
+    { 0x008, "C5 FA 10 B0 A8 6D 00 00", "camera rotation x isn't at +0x6da8" },
+    { 0x010, "C5 FA 10 B8 AC 6D 00 00", "camera rotation y isn't at +0x6dac" },
+    { 0x018, "C5 7A 10 80 B0 6D 00 00", "camera rotation z isn't at +0x6db0" },
+    { 0x020, "C5 FB 10 88 A0 6D 00 00", "camera position z isn't at +0x6da0" },
+    { 0x031, "C5 7A 10 88 B4 6D 00 00", "camera rotation w isn't at +0x6db4" },
 };
-static_assert(kCameraPosition == 0x6E78 && kCameraRotation == 0x6E90, "kCameraChecks pin these offsets");
+static_assert(kCameraPosition == 0x6D90 && kCameraRotation == 0x6DA8, "kCameraChecks pin these offsets");
 
 SigResult ResolveCameraFields(const Image& img, const SigResolveContext& ctx) {
     const uint8_t* at = ctx.Sig("teleport.to_camera");
     if (!at) return SigFail("teleport.to_camera missing");
-    at = Offset(img, img.text, at, 0, 0x186, 0x31 + 8);
+    at = Offset(img, img.text, at, 0, 0x183, 0x31 + 8);
     if (!at) return SigFail("camera fields outside .text");
     for (const auto& c : kCameraChecks)
         if (!InText(img, at + c.off, 8) || !BytesMatch(at + c.off, c.bytes)) return SigFail(c.why);
@@ -224,11 +224,11 @@ SigResult ResolveMissionSettings(const Image& img, const SigResolveContext&) {
     const uint8_t* fmt = RdataString(img, "[EVMissionManager] Spawn Mission Request - Parsed MissionID: %s (%s)");
     if (!fmt) return SigFail("the spawn mission request format isn't in .rdata");
     uint8_t* sites[4] = {};
-    const int n = RipRefs(img, 0x8D, 0x0D, fmt, 0x63, 7, sites, 4,
-                          [](const uint8_t* p) { return BytesMatch(p - 0x63, "48 8B 0D ?? ?? ?? ?? 83 79 0C 00"); });
+    const int n = RipRefs(img, 0x8D, 0x0D, fmt, 0x4B, 7, sites, 4,
+                          [](const uint8_t* p) { return BytesMatch(p - 0x4B, "48 8B 0D ?? ?? ?? ?? 83 79 0C 00"); });
     if (n == 0) return Missing();
     if (n > 1) return Ambiguous(n);
-    const uint8_t* g = CheckedRip(img, TextAt(img, sites[0], -0x63, 7), 3, 7);
+    const uint8_t* g = CheckedRip(img, TextAt(img, sites[0], -0x4B, 7), 3, 7);
     return InImage(img, g) ? SigOk(g) : SigFail("RIP target outside the image");
 }
 
@@ -262,16 +262,16 @@ SigResult ResolveFileChange(const Image& img, const SigResolveContext&) {
     if (n > 1) return Ambiguous(n);
     const uint8_t* lea = sites[0];
     for (size_t back = 0; back < 0x400; ++back) {
-        const auto* f = TextAt(img, lea, -static_cast<ptrdiff_t>(back), 22);
+        const auto* f = TextAt(img, lea, -static_cast<ptrdiff_t>(back), 19);
         if (!f) continue;
-        if (!BytesMatch(f, "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D AC 24")) continue;
-        if (!TextAt(img, f, 0x1B4, 7) || !BytesMatch(f + 0x1B4, "48 8B 0D ?? ?? ?? ??")) return SigFail("layout changed at +0x1b4");
+        if (!BytesMatch(f, "48 8B C4 55 53 48 8D A8 18 F6 FF FF 48 81 EC D8 0A 00 00")) continue;
+        if (!TextAt(img, f, 0x1D2, 7) || !BytesMatch(f + 0x1D2, "48 8B 0D ?? ?? ?? ??")) return SigFail("layout changed at +0x1d2");
         return SigOk(f);
     }
     return SigFail("no OnFileChange prologue within 0x400 bytes before the label");
 }
 
-constexpr rows::RipSpec kXmlSystem{ "missions.file_change", 0x1B4, 3, 7 };   // mov rcx, [system]
+constexpr rows::RipSpec kXmlSystem{ "missions.file_change", 0x1D2, 3, 7 };   // mov rcx, [system]
 
 SigResult ResolveCreateMission(const Image& img, const SigResolveContext&) {
     if (!rows::InImage(img, img.rdata.base, img.rdata.size)) return SigFail("invalid .rdata");
@@ -457,7 +457,7 @@ extern const SigDef kWorldSignatures[] = {
     { "build.ground_ray",          nullptr, 0, 0, ResolveGroundRay,  { "build.ray_tag" } },
     { "build.phys_world",          nullptr, 0, 0, ResolvePhysWorld,   { "build.ground_ray" } },
     { "build.release_grid",        nullptr, 0, 0, rows::ResolveRip<kReleaseGrid>, { "build.ground_ray" } },
-    { "build.entity_get_rotation", "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 48 8B D9 41 0F B6 F8", 0, 0, nullptr, {} },
+    { "build.entity_get_rotation", "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 48 8B D9 41 0F B6 F0", 0, 0, nullptr, {} },
     { "build.entity_vtable",       nullptr, 0, 0, ResolveEntityVtable, { "build.entity_get_rotation" } },
     { "build.entity_set_position", nullptr, 0, 0, ResolveEntitySlot<kEntitySetPositionSlot>, { "build.entity_vtable" } },
     { "build.entity_set_rotation", nullptr, 0, 0, ResolveEntitySlot<kEntitySetRotationSlot>, { "build.entity_vtable" } },
@@ -471,7 +471,7 @@ extern const SigDef kWorldSignatures[] = {
     { "missions.xml_system",       nullptr, 0, 0, rows::ResolveRip<kXmlSystem>,   { "missions.file_change" } },
     { "missions.create",           nullptr, 0, 0, ResolveCreateMission,   {} },
     { "cvars.console",                nullptr, 0, 0, ResolveConsole, {} },
-    { "cvars.lookup", "48 89 5C 24 08 48 89 54 24 10 57 48 83 EC 20 48 8B DA 48 8B F9 48 85 C9 75 0C 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 DB 75 0C", 0, 0, nullptr, {} },
+    { "cvars.lookup", "48 89 54 24 10 53 48 83 EC 20 83 3D ?? ?? ?? ?? 00 48 8B D9 74 20 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 8B 00 02 00 00", 0, 0, nullptr, {} },
     { "cvars.reference_int_get", "48 8B 41 48 8B 00 C3", 0, 0, nullptr, {} },
     { "cvars.reference_int_set", "48 89 5C 24 08 48 89 74 24 10 57 48 81 EC A0 00 00 00 48 8B 41 48 8B F2 48 8B D9 3B 10 75 09 F7 41 18 00 00 20 00 74 4E", 0, 0, nullptr, {} },
     { "cvars.reference_int_vtable", nullptr, 0, 0, ResolveReferenceIntTable, {"cvars.reference_int_get", "cvars.reference_int_set"} },
@@ -485,13 +485,13 @@ extern const SigDef kWorldSignatures[] = {
     { "cvars.target_lock_angular",    nullptr, 0, 0, ResolveCVar<5>, {} },
     { "cvars.target_lock_linear",     nullptr, 0, 0, ResolveCVar<6>, {} },
     { "quantum.on_action",     nullptr, 0, 0, rows::ResolveFn<kQuantumOnAction>, {} },
-    { "quantum.start_use",     "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 48 48 8B 02 4C 8D B9 10 FE FF FF", 0, 0, nullptr, {} },
+    { "quantum.start_use",     "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 48 48 8B 02 4C 8D B9 40 FE FF FF", 0, 0, nullptr, {} },
     { "quantum.drive_input",   nullptr, 0, 0, rows::ResolveFn<kQuantumDriveInput>, {} },
-    { "quantum.effect_update", "48 8B C4 C5 FA 11 50 18 55 53 48 8D A8 A8 FC FF FF 48 81 EC 48 04 00 00", 0, 0, nullptr, {} },
+    { "quantum.effect_update", "48 8B C4 C5 FA 11 50 18 55 53 56 57 41 57 48 8D A8 B8 FC FF FF 48 81 EC 20 04 00 00", 0, 0, nullptr, {} },
     { "quantum.charge",        "48 8B C4 53 57 48 81 EC B8 00 00 00 48 89 70 E8 41 0F B6 F9 C5 F8 29 70 D8 C5 F8 29 78 C8", 0, 0, nullptr, {} },
-    { "quantum.spline_get_y",  "48 8B C4 55 48 8D 68 A1 48 81 EC D0 00 00 00 C5 F8 29 70 D8 48 89 58 F0 48 8B D9 33 C9 C7 45 B7 00 29 00 00", 0, 0, nullptr, {} },
+    { "quantum.spline_get_y",  "48 89 5C 24 10 55 48 8D 6C 24 A9 48 81 EC 90 00 00 00 48 8B D9 C7 45 F7 00 29 00 00 33 C9", 0, 0, nullptr, {} },
     // mov rcx, [audio system]; mov rax, [rcx]; jmp [rax+0x58].
-    { "quantum.audio_system",  "48 8B 0D ?? ?? ?? ?? 48 8B 01 48 FF 60 58", 3, 7, nullptr, {} },
+    { "quantum.audio_system",  "48 8B 0D ?? ?? ?? ?? 48 8B 01 48 FF 60 58 CC CC 40 53", 3, 7, nullptr, {} },
     { "quantum.handle_valid",  "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 19 48 8B F9 48 85 DB 74 ?? "
                                "48 B8 FF FF FF FF FF FF 00 00 48 8B F3 48 23 F0 48 8B CE E8 ?? ?? ?? ?? 48 8B E8 0F B7 40 04 "
                                "66 83 F8 04 74 ?? 48 C1 EB 30 B9 FF 0F 00 00 66 23 D9 66 39 5D 02 75 ?? 66 83 F8 02", 0, 0, nullptr, {} },

@@ -22,23 +22,22 @@ using rows::InText;
 SigResult Missing()        { return { SigState::Missing, nullptr, 0, nullptr }; }
 SigResult Ambiguous(int n) { return { SigState::Ambiguous, nullptr, n, nullptr }; }
 
-constexpr size_t kLabelLea = 0x98;
+constexpr size_t kLabelLea = 0x96;
 
 constexpr rows::Check kCellChecks[] = {
-    { 0x000, "44 89 4C 24 20 4C 89 44 24 18 48 89 54 24 10 48 89 4C 24 08", "arguments aren't saved to their home slots at +0x000" },
-    { 0x014, "55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 38 FE FF FF 48 81 EC 98 03 00 00", "frame layout changed at +0x014" },      // rbp = rsp - 0x1c8 after 8 pushes: [rbp+0x230] is the 5th argument
-    { 0x03E, "4D 8B F8", "the component (r8) isn't kept in r15 at +0x03e" },
-    { 0x048, "4C 8B E2", "the cell (rdx) isn't kept in r12 at +0x048" },
-    { 0x052, "48 8B F1", "the builder (rcx) isn't kept in rsi at +0x052" },
-    { 0x0FA, "44 8B AD 30 02 00 00", "the flags aren't read from the fifth argument at +0x0fa" },
-    { 0x12E, "41 8B C5 41 8B CD 83 E0 04 83 E1 08 45 8B F5 89 45 50 41 83 E6 02", "the flag bits aren't split at +0x12e" },              // flags & 4, & 8, & 2
-    { 0x154, "8B 46 08 83 F8 01", "the builder type isn't read at +8 at +0x154" },
-    { 0x4A3, "84 DB 0F 84 ?? ?? ?? ?? 80 7E 29 00 0F 85", "the builder spawn gate isn't at +0x29 at +0x4a3" },
-    { 0x523, "83 7D FC 00 8B 8D 28 02 00 00 74 1D 41 83 BC 24 B8 16 00 00 01 7E 12 83 F9 01 7F 0D C7 45 B8 01 00 00 00 C6 45 85 01",
-             "the harvestable LOD / spawn flag branch changed at +0x523" },                                                         // flags & 8, cell+0x16b8 > 1, lod <= 1 -> spawn mode 1
-    { 0x993, "48 8D 85 30 02 00 00", "the flags aren't passed on by address at +0x993" },
+    { 0x000, "44 89 4C 24 20 4C 89 44 24 18 48 89 4C 24 08", "arguments aren't saved to their home slots at +0x000" },
+    { 0x00F, "55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 28 FE FF FF 48 81 EC A8 03 00 00", "frame layout changed at +0x00f" },
+    { 0x043, "4D 8B F8", "the component (r8) isn't kept in r15 at +0x043" },
+    { 0x04D, "4C 8B EA", "the cell (rdx) isn't kept in r13 at +0x04d" },
+    { 0x057, "48 8B F1", "the builder (rcx) isn't kept in rsi at +0x057" },
+    { 0x0F8, "44 8B B5 40 02 00 00", "the flags aren't read from the fifth argument at +0x0f8" },
+    { 0x11F, "41 8B C6 41 8B CE 83 E0 04 83 E1 08 41 83 E6 02 89 45 40", "the flag bits aren't split at +0x11f" },
+    { 0x142, "8B 46 08 83 F8 01", "the builder type isn't read at +8 at +0x142" },
+    { 0x45A, "84 DB 0F 84 ?? ?? ?? ?? 80 7E 29 00 0F 85", "the builder spawn gate isn't at +0x29 at +0x45a" },
+    { 0x4D8, "83 7D FC 00 74 1D 41 83 BD A8 16 00 00 01 7E 13 41 83 FC 01 7F 0D C7 45 98 01 00 00 00 C6 45 85 01", "the harvestable LOD / spawn flag branch changed at +0x4d8" },
+    { 0x955, "48 8D 85 40 02 00 00", "the flags aren't passed on by address at +0x955" },
 };
-static_assert(kCellBuilderType == 8 && kCellSpawnGate == 0x29 && kCellHarvestLod == 0x16B8 && kRuleSpawnBit == 8,
+static_assert(kCellBuilderType == 8 && kCellSpawnGate == 0x29 && kCellHarvestLod == 0x16A8 && kRuleSpawnBit == 8,
               "kCellChecks pin these offsets");
 
 SigResult ResolveCell(const Image& img, const SigResolveContext&) {
