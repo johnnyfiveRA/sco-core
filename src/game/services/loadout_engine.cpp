@@ -93,8 +93,8 @@ uintptr_t FindOwnedPort(uintptr_t root, const char* name) {
         if (!SlotFunction(container, 0x6f8, reinterpret_cast<const void*>(findPort))) return 0;
         const uintptr_t match = findPort(container, name);
         if (match) { if (found && found != match) return 0; found = match; }
-        const uintptr_t begin = Read<uintptr_t>(container + 0x98);
-        const uintptr_t end = Read<uintptr_t>(container + 0xA0);
+        const uintptr_t begin = Read<uintptr_t>(container + 0x88);
+        const uintptr_t end = Read<uintptr_t>(container + 0x90);
         if (end < begin || (end - begin) % sizeof(uintptr_t) || end - begin > 256 * sizeof(uintptr_t)) return 0;
         for (uintptr_t at = begin; at < end; at += sizeof(uintptr_t)) {
             const uintptr_t child = ChildContainer(Read<uintptr_t>(at));
@@ -108,6 +108,16 @@ uintptr_t FindOwnedPort(uintptr_t root, const char* name) {
     }
     return found;
 }
+uintptr_t PrimaryWeaponPort(uintptr_t root) {
+    // Both Armor_Undersuit and Armor_Torso expose a port named "wep_stocked_3".
+    // Prefer the torso armor's port when torso armor is worn, otherwise fall back to the undersuit.
+    if (const uintptr_t torsoPort = FindOwnedPort(root, "Armor_Torso")) {
+        if (const uintptr_t torso = ChildContainer(torsoPort)) {
+            if (const uintptr_t p = FindOwnedPort(torso, "wep_stocked_3")) return p;
+        }
+    }
+    return FindOwnedPort(root, "wep_stocked_3");
+}
 uintptr_t TargetPort(uintptr_t player, uint32_t slot) {
     const uintptr_t root = Component(player, "IItemPortContainer");
     if (!root) return 0;
@@ -119,7 +129,7 @@ uintptr_t TargetPort(uintptr_t player, uint32_t slot) {
     case SC_LOADOUT_SLOT_LEGS: name = "Armor_Legs"; break;
     case SC_LOADOUT_SLOT_UNDERSUIT: name = "Armor_Undersuit"; break;
     case SC_LOADOUT_SLOT_BACKPACK: name = "backpack"; break;
-    case SC_LOADOUT_SLOT_PRIMARY: name = "wep_stocked_3"; break;
+    case SC_LOADOUT_SLOT_PRIMARY: return PrimaryWeaponPort(root);
     case SC_LOADOUT_SLOT_SIDEARM: name = "wep_sidearm"; break;
     case SC_LOADOUT_SLOT_VISOR: return 0; // no independent current-build mapping
     // 1.3 outfit slots: consumer-side port names (data-driven, not verified engine rows).
@@ -133,7 +143,10 @@ uintptr_t TargetPort(uintptr_t player, uint32_t slot) {
     case SC_LOADOUT_SLOT_CLOTHING_FEET: name = "Clothing_Feet"; break;
     case SC_LOADOUT_SLOT_CLOTHING_HANDS: name = "Clothing_Hands"; break;
     case SC_LOADOUT_SLOT_HAT: name = "Hat_ItemPort"; break;
-    case SC_LOADOUT_SLOT_HEAD_ACCESSORY: name = "Head_Accessory_ItemPort"; break;
+    case SC_LOADOUT_SLOT_HEAD_ACCESSORY: {
+        if (const uintptr_t p = FindOwnedPort(root, "Eye_Accessories_ItemPort")) return p;
+        return FindOwnedPort(root, "Head_Accessory_ItemPort");
+    }
     case SC_LOADOUT_SLOT_HEAD_HORN: name = "Head_Horn_ItemPort"; break;
     case SC_LOADOUT_SLOT_JEWELLERY: name = "Jewellery_ItemPort"; break;
     default: break;
@@ -141,7 +154,7 @@ uintptr_t TargetPort(uintptr_t player, uint32_t slot) {
     if (name) return FindOwnedPort(root, name);
     if (slot > SC_LOADOUT_SLOT_SIDEARM_TOOL_BATTERY) return 0; // unassigned value
     const bool primary = slot == 10 || slot == 11 || slot == 12 || (slot >= 16 && slot <= 18);
-    const uintptr_t parent = FindOwnedPort(root, primary ? "wep_stocked_3" : "wep_sidearm");
+    const uintptr_t parent = primary ? PrimaryWeaponPort(root) : FindOwnedPort(root, "wep_sidearm");
     const uintptr_t nested = parent ? ChildContainer(parent) : 0;
     switch (slot) {
     case 10: case 13: name = "optics_attach"; break;
